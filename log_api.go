@@ -1,6 +1,6 @@
 package darren
 
-import "github.com/Darren5211314/go_common/internal/dlog"
+import "gitee.com/darren8/go-private-modules/internal/dlog"
 
 // Debug 输出 Debug 日志（消息 + 交替键值对）。
 func Debug(消息 string, 键值 ...any) {

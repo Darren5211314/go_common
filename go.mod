@@ -1,4 +1,4 @@
-module github.com/Darren5211314/go_common
+module gitee.com/darren8/go-private-modules
 
 go 1.26.0
 

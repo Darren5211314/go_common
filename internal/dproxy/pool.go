@@ -10,7 +10,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/Darren5211314/go_common/internal/dlog"
+	"gitee.com/darren8/go-private-modules/internal/dlog"
 )
 
 var (

@@ -5,7 +5,7 @@
 ## 环境
 
 - Go 1.26（本机 SDK：`D:\DevAPP\Go\SDK\1.26.10`）
-- Module：`github.com/Darren5211314/go_common`（根包名仍为 `darren`，调用 `darren.Info` / `darren.IP` 等）。
+- Module：`gitee.com/darren8/go-private-modules`（根包名仍为 `darren`，调用 `darren.Info` / `darren.IP` 等）。
 - 即使业务只用 goja，`go.mod` 仍会拉取 `rogchap.com/v8go`（含预编译库，体积大）。Windows 上勿启用 V8；后续可再拆成 opt-in build tag / 子模块。
 
 ## 调用示例
@@ -13,7 +13,7 @@
 ```go
 package main
 
-import "github.com/Darren5211314/go_common"
+import "gitee.com/darren8/go-private-modules"
 
 func main() {
 	左边 := darren.Text.LeftOf("abc_123", "_")
@@ -108,11 +108,11 @@ Windows / Linux 专有 API 用 `xxx_windows.go`、`xxx_linux.go` 拆分；文本
 ## 在其他项目中引用
 
 ```
-go get github.com/Darren5211314/go_common@v0.1.0
+go get gitee.com/darren8/go-private-modules@v0.2.7
 ```
 
 ```go
-import "github.com/Darren5211314/go_common"
+import "gitee.com/darren8/go-private-modules"
 
 func main() {
 	darren.Info("ok")
@@ -122,9 +122,9 @@ func main() {
 本地联调可在业务 `go.mod` 加：
 
 ```
-replace github.com/Darren5211314/go_common => F:/GoProject/go_commons
+replace gitee.com/darren8/go-private-modules => F:/GoProject/go_commons
 ```
 
-若仓库为 Private：`go env -w GOPRIVATE=github.com/Darren5211314`。
+若仓库为 Private：`go env -w GOPRIVATE=gitee.com/darren8`。
 
 删除或改名已有方法会破坏兼容；只能新增方法，旧方法保留。

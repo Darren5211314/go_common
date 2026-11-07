@@ -1,19 +1,19 @@
 package darren
 
 import (
-	"github.com/Darren5211314/go_common/internal/dcodec"
-	"github.com/Darren5211314/go_common/internal/dcrypto"
-	"github.com/Darren5211314/go_common/internal/dfile"
-	"github.com/Darren5211314/go_common/internal/dhttp"
-	"github.com/Darren5211314/go_common/internal/dip"
-	"github.com/Darren5211314/go_common/internal/djs"
-	"github.com/Darren5211314/go_common/internal/djson"
-	"github.com/Darren5211314/go_common/internal/dproxy"
-	"github.com/Darren5211314/go_common/internal/dqr"
-	"github.com/Darren5211314/go_common/internal/dsync"
-	"github.com/Darren5211314/go_common/internal/dthread"
-	"github.com/Darren5211314/go_common/internal/dtime"
-	"github.com/Darren5211314/go_common/internal/text"
+	"gitee.com/darren8/go-private-modules/internal/dcodec"
+	"gitee.com/darren8/go-private-modules/internal/dcrypto"
+	"gitee.com/darren8/go-private-modules/internal/dfile"
+	"gitee.com/darren8/go-private-modules/internal/dhttp"
+	"gitee.com/darren8/go-private-modules/internal/dip"
+	"gitee.com/darren8/go-private-modules/internal/djs"
+	"gitee.com/darren8/go-private-modules/internal/djson"
+	"gitee.com/darren8/go-private-modules/internal/dproxy"
+	"gitee.com/darren8/go-private-modules/internal/dqr"
+	"gitee.com/darren8/go-private-modules/internal/dsync"
+	"gitee.com/darren8/go-private-modules/internal/dthread"
+	"gitee.com/darren8/go-private-modules/internal/dtime"
+	"gitee.com/darren8/go-private-modules/internal/text"
 )
 
 // 命名空间类型：根包未导出，避免补全出现 AES / AESNS 成对；调用方只用变量入口。
