@@ -36,8 +36,9 @@
 // Delete 永久删除；Trash 支持 Windows 与 Linux XDG Trash。
 // Move / Copy / Rename；目标父目录自动创建。
 // Ext 含点；Name(路径, 带扩展名)；Exists / DirExists；Mkdir(路径)；ExeDir()。
-// SaveText(路径, 分隔符, 覆盖, ...内容)：分隔符空则用 "----"；自动建父目录；
-// 覆盖=false 追加（默认语义），true 覆盖；UTF-8。
+// SaveText(路径, 分隔符, 覆盖, ...内容)：分隔符空则用 "----"（仅同次字段拼接）；自动建父目录；
+// 覆盖=false 追加（默认）：记录间换行且行末补 \n；true 覆盖（不自动补换行）；UTF-8。
+// 同文件并发写无内置锁。
 //
 // # 日志约定
 //
