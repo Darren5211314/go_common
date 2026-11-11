@@ -12,7 +12,7 @@ func parseAESKey(keyHex string) ([]byte, error) {
 	}
 	keyLen := len(key)
 	if keyLen != 16 && keyLen != 24 && keyLen != 32 {
-		return nil, errKeyLen
+		return nil, ErrKeyLen
 	}
 	return key, nil
 }
@@ -64,6 +64,9 @@ func AESDecryptCBC(data, keyHex, IVhex string) (string, error) {
 }
 
 // AESEncryptECB AES-ECB 加密，返回密文十六进制。
+//
+// 警告：ECB 相同明文块产生相同密文块，会泄露数据结构，不能用于新业务；
+// 仅为兼容既有协议保留。新数据请使用 AESEncryptGCM 或 AESEncryptCBC。
 func AESEncryptECB(data, keyHex string) (string, error) {
 	key, err := parseAESKey(keyHex)
 	if err != nil {
@@ -157,7 +160,7 @@ func newGCM(block cipher.Block, nonceLen int) (cipher.AEAD, error) {
 		return cipher.NewGCM(block)
 	}
 	if nonceLen < 1 {
-		return nil, errIVLen
+		return nil, ErrIVLen
 	}
 	return cipher.NewGCMWithNonceSize(block, nonceLen)
 }

@@ -10,7 +10,7 @@ func parseDESKey(keyHex string) ([]byte, error) {
 		return nil, err
 	}
 	if len(key) != 8 {
-		return nil, errKeyLen
+		return nil, ErrKeyLen
 	}
 	return key, nil
 }
@@ -31,7 +31,7 @@ func parseDES3Key(keyHex string) ([]byte, error) {
 		copy(expanded[16:], key[:8])
 		return expanded, nil
 	default:
-		return nil, errKeyLen
+		return nil, ErrKeyLen
 	}
 }
 

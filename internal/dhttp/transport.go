@@ -14,8 +14,8 @@ import (
 )
 
 var (
-	directOnce sync.Once
-	directTripper   *http.Transport
+	directOnce    sync.Once
+	directTripper *http.Transport
 )
 
 // 取直连传输 返回可 KeepAlive 复用的共享 Transport（无代理）。
@@ -64,17 +64,19 @@ func newProxyTransport(proxyURL string) (*http.Transport, error) {
 }
 
 func wrapSOCKS5Dialer(dial xproxy.Dialer) func(ctx context.Context, network, address string) (net.Conn, error) {
+	// x/net/proxy 的 SOCKS5 拨号器本身实现了 DialContext，直接复用可让超时/取消真正生效。
+	if contextDialer, ok := dial.(xproxy.ContextDialer); ok {
+		return contextDialer.DialContext
+	}
 	return func(ctx context.Context, network, address string) (net.Conn, error) {
-		typedResult := make(chan struct {
+		type dialResult struct {
 			conn net.Conn
-			e  error
-		}, 1)
+			err  error
+		}
+		typedResult := make(chan dialResult, 1)
 		go func() {
-			conn, e := dial.Dial(network, address)
-			typedResult <- struct {
-				conn net.Conn
-				e  error
-			}{conn, e}
+			conn, err := dial.Dial(network, address)
+			typedResult <- dialResult{conn: conn, err: err}
 		}()
 		select {
 		case <-ctx.Done():
@@ -92,7 +94,7 @@ func wrapSOCKS5Dialer(dial xproxy.Dialer) func(ctx context.Context, network, add
 				}
 				return nil, err
 			}
-			return result.conn, result.e
+			return result.conn, result.err
 		}
 	}
 }

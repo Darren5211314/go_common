@@ -11,7 +11,7 @@ import (
 func getFileSize(path, unit string) (float64, error) {
 	path = strings.TrimSpace(path)
 	if path == "" {
-		return 0, errors.New("路径为空")
+		return 0, ErrEmptyPath
 	}
 	info, err := os.Stat(path)
 	if err != nil {

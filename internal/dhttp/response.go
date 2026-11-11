@@ -5,18 +5,20 @@ import (
 	"strings"
 )
 
-// Response HTTP 响应封装。
+// Response HTTP 响应封装（只读，nil 安全）。
 type Response struct {
-	statusCode  int
-	body        []byte
-	redirectURL string
-	setCookie   string
-	allCookie   string
-	headers     http.Header
-	useProxy    string
-	elapsedMs   int64
+	statusCode  int         // HTTP 状态码
+	body        []byte      // 响应体（最多 32MB）
+	redirectURL string      // 最终地址（跟随重定向后）或 Location 头
+	setCookie   string      // 本次响应的 Set-Cookie
+	allCookie   string      // 合并后的完整 Cookie 串
+	headers     http.Header // 响应头
+	useProxy    string      // 本次请求实际使用的代理；空表示直连
+	elapsedMs   int64       // 请求耗时（毫秒，最小 1）
+	charset     string      // 响应文本的原始字符集（已自动转为 UTF-8）
 }
 
+// GetStatusCode 返回 HTTP 状态码；接收方为 nil 时返回 0。
 func (r *Response) GetStatusCode() int {
 	if r == nil {
 		return 0
@@ -24,6 +26,7 @@ func (r *Response) GetStatusCode() int {
 	return r.statusCode
 }
 
+// GetBody 返回响应体文本。
 func (r *Response) GetBody() string {
 	if r == nil {
 		return ""
@@ -31,6 +34,7 @@ func (r *Response) GetBody() string {
 	return string(r.body)
 }
 
+// GetBytes 返回响应体原始字节（不拷贝）。
 func (r *Response) GetBytes() []byte {
 	if r == nil {
 		return nil
@@ -38,6 +42,7 @@ func (r *Response) GetBytes() []byte {
 	return r.body
 }
 
+// GetLocation 返回最终重定向地址；禁止重定向时取 Location 头。
 func (r *Response) GetLocation() string {
 	if r == nil {
 		return ""
@@ -45,6 +50,7 @@ func (r *Response) GetLocation() string {
 	return r.redirectURL
 }
 
+// GetSetCookie 返回本次响应的 Set-Cookie 头（多项以 "; " 拼接）。
 func (r *Response) GetSetCookie() string {
 	if r == nil {
 		return ""
@@ -52,6 +58,7 @@ func (r *Response) GetSetCookie() string {
 	return r.setCookie
 }
 
+// GetCookie 返回请求过程中合并后的完整 Cookie 串。
 func (r *Response) GetCookie() string {
 	if r == nil {
 		return ""
@@ -59,6 +66,7 @@ func (r *Response) GetCookie() string {
 	return r.allCookie
 }
 
+// GetHeaders 返回响应头副本（键为原始大小写）。
 func (r *Response) GetHeaders() map[string][]string {
 	if r == nil || r.headers == nil {
 		return map[string][]string{}
@@ -71,6 +79,7 @@ func (r *Response) GetHeaders() map[string][]string {
 	return result
 }
 
+// GetHeader 返回指定响应头的值（多值以 ", " 拼接，不区分大小写）。
 func (r *Response) GetHeader(name string) string {
 	if r == nil || r.headers == nil {
 		return ""
@@ -89,6 +98,7 @@ func (r *Response) GetHeader(name string) string {
 	return strings.Join(values, ", ")
 }
 
+// GetUseProxy 返回本次请求实际使用的代理 URL；空串表示直连。
 func (r *Response) GetUseProxy() string {
 	if r == nil {
 		return ""
@@ -96,9 +106,18 @@ func (r *Response) GetUseProxy() string {
 	return r.useProxy
 }
 
+// GetElapsedMs 返回本次请求耗时（毫秒）。
 func (r *Response) GetElapsedMs() int64 {
 	if r == nil {
 		return 0
 	}
 	return r.elapsedMs
+}
+
+// GetCharset 返回响应文本的原始字符集（GetBody 已自动转为 UTF-8）。
+func (r *Response) GetCharset() string {
+	if r == nil {
+		return ""
+	}
+	return r.charset
 }

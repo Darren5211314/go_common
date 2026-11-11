@@ -9,11 +9,14 @@ import (
 	"strings"
 )
 
+// ErrEmptyPath 表示传入路径为空。
+var ErrEmptyPath = errors.New("路径为空")
+
 // Delete 永久删除文件或目录（目录非空时递归删除）。
 func deleteFile(path string) error {
 	path = strings.TrimSpace(path)
 	if path == "" {
-		return errors.New("路径为空")
+		return ErrEmptyPath
 	}
 	info, err := os.Lstat(path)
 	if err != nil {
@@ -31,7 +34,7 @@ func moveFile(src, dst string) error {
 	src = strings.TrimSpace(src)
 	dst = strings.TrimSpace(dst)
 	if src == "" || dst == "" {
-		return errors.New("路径为空")
+		return ErrEmptyPath
 	}
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return err
@@ -57,7 +60,7 @@ func copyFile(src, dst string) error {
 	src = strings.TrimSpace(src)
 	dst = strings.TrimSpace(dst)
 	if src == "" || dst == "" {
-		return errors.New("路径为空")
+		return ErrEmptyPath
 	}
 	srcInfo, err := os.Stat(src)
 	if err != nil {
@@ -79,12 +82,13 @@ func copyFile(src, dst string) error {
 	if err != nil {
 		return err
 	}
-	defer outFile.Close()
 
 	if _, err = io.Copy(outFile, inFile); err != nil {
+		_ = outFile.Close()
 		return err
 	}
-	return outFile.Sync()
+	// 不强制 Sync：每次落盘会让批量复制显著变慢，数据由 Close 交给操作系统缓存。
+	return outFile.Close()
 }
 
 // Rename 重命名或移动路径（同 os.Rename）。
@@ -92,7 +96,7 @@ func renamePath(oldPath, newPath string) error {
 	oldPath = strings.TrimSpace(oldPath)
 	newPath = strings.TrimSpace(newPath)
 	if oldPath == "" || newPath == "" {
-		return errors.New("路径为空")
+		return ErrEmptyPath
 	}
 	if err := os.MkdirAll(filepath.Dir(newPath), 0o755); err != nil {
 		return err
@@ -127,7 +131,7 @@ func dirExists(path string) bool {
 func mkdir(path string) error {
 	path = strings.TrimSpace(path)
 	if path == "" {
-		return errors.New("路径为空")
+		return ErrEmptyPath
 	}
 	return os.MkdirAll(path, 0o755)
 }

@@ -7,6 +7,7 @@ import (
 	"math/big"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 const (
@@ -41,17 +42,32 @@ func rightText(content, flag string) string {
 	return content[pos+len(flag):]
 }
 
+// runeOffset 返回第 n 个字符（从 0 起算）的字节偏移；越界返回字符串长度。
+// 仅遍历到目标位置，不分配 []rune。
+func runeOffset(content string, n int) int {
+	if n <= 0 {
+		return 0
+	}
+	count := 0
+	for i := range content {
+		if count == n {
+			return i
+		}
+		count++
+	}
+	return len(content)
+}
+
 // Left 按字符数返回内容左侧文本。
 // 长度小于等于 0 时返回空字符串；长度超出内容时返回全部内容。
 func left(content string, n int) string {
 	if n <= 0 {
 		return ""
 	}
-	char := []rune(content)
-	if n >= len(char) {
+	if n >= utf8.RuneCountInString(content) {
 		return content
 	}
-	return string(char[:n])
+	return content[:runeOffset(content, n)]
 }
 
 // Right 按字符数返回内容右侧文本。
@@ -60,17 +76,20 @@ func right(content string, n int) string {
 	if n <= 0 {
 		return ""
 	}
-	char := []rune(content)
-	total := len(char)
-	if n >= total {
+	if n >= utf8.RuneCountInString(content) {
 		return content
 	}
-	return string(char[total-n:])
+	offset := len(content)
+	for i := 0; i < n; i++ {
+		_, size := utf8.DecodeLastRuneInString(content[:offset])
+		offset -= size
+	}
+	return content[offset:]
 }
 
 // Len 返回内容的字符数（按 UTF-8 rune，不按字节）。
 func textLen(content string) int {
-	return len([]rune(content))
+	return utf8.RuneCountInString(content)
 }
 
 // Find 返回子文本在内容中首次出现的字符位置（从 1 起算）。
@@ -83,7 +102,7 @@ func findText(content, sub string) int {
 	if bytePos < 0 {
 		return 0
 	}
-	return len([]rune(content[:bytePos])) + 1
+	return utf8.RuneCountInString(content[:bytePos]) + 1
 }
 
 // TrimLeft 去掉内容左侧的空白字符（含空格、制表符、换行、全角空格等）。
@@ -128,17 +147,17 @@ func mid(content string, startPos, n int) string {
 	if startPos < 1 || n <= 0 {
 		return ""
 	}
-	char := []rune(content)
-	total := len(char)
+	total := utf8.RuneCountInString(content)
 	startIndex := startPos - 1
 	if startIndex >= total {
 		return ""
 	}
+	startByte := runeOffset(content, startIndex)
 	endIndex := startIndex + n
-	if endIndex > total {
-		endIndex = total
+	if endIndex >= total {
+		return content[startByte:]
 	}
-	return string(char[startIndex:endIndex])
+	return content[startByte:runeOffset(content, endIndex)]
 }
 
 // Between 返回左边文本与右边文本之间的内容（取各自首次出现）。

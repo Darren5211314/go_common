@@ -13,8 +13,9 @@ import (
 	"time"
 )
 
+// ErrEmptyURL 表示传入的 URL 为空。
 var (
-	errEmptyURL = errors.New("URL为空")
+	ErrEmptyURL = errors.New("URL为空")
 
 	defaultClientOnce sync.Once
 	defaultClientInst *Client
@@ -27,6 +28,7 @@ type proxyPool interface {
 
 // SendOptions 可选请求参数；未填字段用零值默认。
 type SendOptions struct {
+	Context          context.Context   // 控制请求生命周期；nil=context.Background()
 	Data             any               // 发送体；nil/空串=无 body；[]byte/string 原样；map[string]string=表单。默认 nil
 	Cookie           string            // 额外 Cookie；空=不加。支持 a=1; b=2 与 a=1&b=2。默认 ""
 	Headers          map[string]string // 协议头；nil=无额外头。默认 nil
@@ -36,15 +38,16 @@ type SendOptions struct {
 	MaxRetries       int               // 最大尝试次数；<=0 用内置默认 3。默认 0→3
 	Timeout          int               // 超时秒；<=0 用内置默认 10。默认 0→10
 	CloseMergeCookie bool              // false=自动合并 Cookie；true=关闭合并。默认 false
+	Fingerprint      any               // TLS 指纹；nil/""=普通 net/http；string=内置名；*TLSProfile=自定义
 }
 
-// Client HTTP 客户端。
+// Client HTTP 客户端；零值不可用，请通过 HTTP 命名空间或 NewSession 获取。
 type Client struct {
 	mu sync.Mutex
 
-	proxyPoolInst   proxyPool
-	defaultTimeoutSec   int
-	defaultRetries int
+	proxyPoolInst     proxyPool // 代理池；nil 表示不使用池
+	defaultTimeoutSec int       // 默认超时秒数
+	defaultRetries    int       // 默认最大尝试次数
 }
 
 func newClient() *Client {
@@ -68,6 +71,7 @@ func normalizeOptions(opts []SendOptions) SendOptions {
 	return opts[0]
 }
 
+// SetProxyPool 设置代理池（需实现 GetProxy）；传 nil 表示不使用池。
 func (c *Client) SetProxyPool(pool proxyPool) {
 	c.mu.Lock()
 	c.proxyPoolInst = pool
@@ -86,14 +90,22 @@ func (c *Client) NewSession() *Session {
 
 // Session 保持 Cookie 与粘性代理（仅记录池代理）。
 type Session struct {
-	client   *Client
-	mu       sync.Mutex
-	Cookie   map[string]string
-	stickyProxy string
+	client      *Client
+	mu          sync.Mutex
+	Cookie      map[string]string // 当前会话 Cookie（键值对）
+	stickyProxy string            // 粘性池代理；空表示未绑定
 }
 
+// Send 使用会话发送请求（自动带上会话 Cookie 与粘性代理）。
 func (s *Session) Send(method, url string, opts ...SendOptions) (*Response, error) {
 	return s.client.sendInternal(s, method, url, normalizeOptions(opts))
+}
+
+// SendContext 带 context 发送；ctx 取消会中止请求。
+func (s *Session) SendContext(ctx context.Context, method, url string, opts ...SendOptions) (*Response, error) {
+	options := normalizeOptions(opts)
+	options.Context = ctx
+	return s.client.sendInternal(s, method, url, options)
 }
 
 // SetCookie 用整串 Cookie 覆盖会话（a=1; b=2）；空值项跳过。
@@ -110,10 +122,21 @@ func (c *Client) Send(method, url string, opts ...SendOptions) (*Response, error
 	return c.sendInternal(nil, method, url, normalizeOptions(opts))
 }
 
+// SendContext 带 context 发送单次请求；ctx 取消会中止请求。
+func (c *Client) SendContext(ctx context.Context, method, url string, opts ...SendOptions) (*Response, error) {
+	options := normalizeOptions(opts)
+	options.Context = ctx
+	return c.sendInternal(nil, method, url, options)
+}
+
 func (c *Client) sendInternal(session *Session, method, url string, opts SendOptions) (*Response, error) {
 	url = strings.TrimSpace(url)
 	if url == "" {
-		return nil, errEmptyURL
+		return nil, ErrEmptyURL
+	}
+	ctx := opts.Context
+	if ctx == nil {
+		ctx = context.Background()
 	}
 	method = strings.ToUpper(strings.TrimSpace(method))
 	if method == "" {
@@ -150,7 +173,7 @@ func (c *Client) sendInternal(session *Session, method, url string, opts SendOpt
 		}
 		curProxy = selected
 
-		resp, err := c.doOnce(session, method, url, opts, timeout, mergeCookie, selected)
+		resp, err := c.doOnce(ctx, session, method, url, opts, timeout, mergeCookie, selected)
 		lastResp = resp
 		lastErr = err
 
@@ -218,7 +241,7 @@ func (c *Client) pickProxy(session *Session, useProxy bool, manualProxy string, 
 	return got, false, err
 }
 
-func (c *Client) doOnce(session *Session, method, url string, opts SendOptions, timeout time.Duration, mergeCookie bool, proxy string) (*Response, error) {
+func (c *Client) doOnce(ctx context.Context, session *Session, method, url string, opts SendOptions, timeout time.Duration, mergeCookie bool, proxy string) (*Response, error) {
 	startTime := time.Now()
 
 	body, contentType, err := encodeData(opts.Data)
@@ -227,79 +250,101 @@ func (c *Client) doOnce(session *Session, method, url string, opts SendOptions, 
 	}
 
 	reqCookies := parseCookieString(opts.Cookie)
-	sessionCookies := map[string]string{}
-	if session != nil {
+	merged := make(map[string]string, len(reqCookies)+8)
+	if mergeCookie && session != nil {
+		// 一次性拷贝会话 Cookie，避免后续多次 merge 重新分配。
 		session.mu.Lock()
-		sessionCookies = mergeCookieMaps(session.Cookie)
+		for k, oneItem := range session.Cookie {
+			if k == "" || strings.TrimSpace(oneItem) == "" {
+				continue
+			}
+			merged[k] = oneItem
+		}
 		session.mu.Unlock()
 	}
-	merged := reqCookies
-	if mergeCookie {
-		merged = mergeCookieMaps(sessionCookies, reqCookies)
+	for k, oneItem := range reqCookies {
+		merged[k] = oneItem
 	}
 	cookieStr := cookieMapToString(merged)
-	jar := mergeCookieMaps(merged) // 跟随重定向过程中累积（已过滤空值）
+	jar := cloneCookieMap(merged) // 跟随重定向过程中累积（已过滤空值）
 
-	var transport http.RoundTripper
-	if strings.TrimSpace(proxy) == "" {
-		transport = directTransport()
-	} else {
-		proxyTransport, err := newProxyTransport(proxy)
+	fpProfile, err := normalizeTLSProfile(opts.Fingerprint)
+	if err != nil {
+		return nil, err
+	}
+	var fpJar *simpleJar
+	var client doer
+	var jarMu sync.Mutex
+
+	if fpProfile != nil {
+		fpJar = newSimpleJar(cookieStr)
+		fpClient, err := newFingerprintClient(fpProfile, timeout, proxy, fpJar, opts.NoRedirect)
 		if err != nil {
 			return nil, err
 		}
-		transport = proxyTransport
-	}
-
-	var jarMu sync.Mutex
-	if !opts.NoRedirect {
-		base := transport
-		transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
-			jarMu.Lock()
-			if s := cookieMapToString(jar); s != "" {
-				req.Header.Set("Cookie", s)
-			}
-			jarMu.Unlock()
-			resp, err := base.RoundTrip(req)
-			if resp != nil {
-				jarMu.Lock()
-				jar = mergeCookieMaps(jar, cookiesFromResponse(resp.Header))
-				jarMu.Unlock()
-			}
-			return resp, err
-		})
-	}
-
-	client := &http.Client{
-		Timeout:   timeout,
-		Transport: transport,
-	}
-	if opts.NoRedirect {
-		client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-			return http.ErrUseLastResponse
-		}
+		client = fpClient
 	} else {
-		client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
-			if len(via) >= 10 {
-				return errors.New("stopped after 10 redirects")
+		var transport http.RoundTripper
+		if strings.TrimSpace(proxy) == "" {
+			transport = directTransport()
+		} else {
+			proxyTransport, err := newProxyTransport(proxy)
+			if err != nil {
+				return nil, err
 			}
-			// 标准库跨域会剥 Cookie；此处用累积 jar 写回
-			jarMu.Lock()
-			if s := cookieMapToString(jar); s != "" {
-				req.Header.Set("Cookie", s)
-			} else {
-				req.Header.Del("Cookie")
-			}
-			jarMu.Unlock()
-			return nil
+			transport = proxyTransport
 		}
+
+		if !opts.NoRedirect {
+			base := transport
+			transport = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+				jarMu.Lock()
+				if s := cookieMapToString(jar); s != "" {
+					req.Header.Set("Cookie", s)
+				}
+				jarMu.Unlock()
+				resp, err := base.RoundTrip(req)
+				if resp != nil {
+					jarMu.Lock()
+					jar = mergeCookieMaps(jar, cookiesFromResponse(resp.Header))
+					jarMu.Unlock()
+				}
+				return resp, err
+			})
+		}
+
+		stdClient := &http.Client{
+			Timeout:   timeout,
+			Transport: transport,
+		}
+		if opts.NoRedirect {
+			stdClient.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+				return http.ErrUseLastResponse
+			}
+		} else {
+			stdClient.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+				if len(via) >= 10 {
+					return errors.New("stopped after 10 redirects")
+				}
+				// 标准库跨域会剥 Cookie；此处用累积 jar 写回
+				jarMu.Lock()
+				if s := cookieMapToString(jar); s != "" {
+					req.Header.Set("Cookie", s)
+				} else {
+					req.Header.Del("Cookie")
+				}
+				jarMu.Unlock()
+				return nil
+			}
+		}
+		client = stdClient
 	}
 
 	var bodyReader io.Reader
 	if len(body) > 0 {
 		bodyReader = bytes.NewReader(body)
 	}
-	req, err := http.NewRequestWithContext(context.Background(), method, url, bodyReader)
+	req, err := http.NewRequestWithContext(ctx, method, url, bodyReader)
 	if err != nil {
 		return nil, err
 	}
@@ -312,6 +357,9 @@ func (c *Client) doOnce(session *Session, method, url string, opts SendOptions, 
 	if cookieStr != "" {
 		req.Header.Set("Cookie", cookieStr)
 	}
+	if fpJar != nil && req.Header.Get("Accept-Encoding") == "" {
+		req.Header.Set("Accept-Encoding", "gzip, deflate, br")
+	}
 
 	httpResp, err := client.Do(req)
 	elapsed := time.Since(startTime).Milliseconds()
@@ -319,10 +367,14 @@ func (c *Client) doOnce(session *Session, method, url string, opts SendOptions, 
 		elapsed = 1 // 亚毫秒本机请求仍记 1ms，避免 GetElapsedMs 为 0
 	}
 	if err != nil {
+		allCookie := cookieMapToString(jar)
+		if fpJar != nil {
+			allCookie = fpJar.String()
+		}
 		return &Response{
 			useProxy:  proxy,
 			elapsedMs: elapsed,
-			allCookie: cookieMapToString(jar),
+			allCookie: allCookie,
 		}, err
 	}
 	defer httpResp.Body.Close()
@@ -330,21 +382,26 @@ func (c *Client) doOnce(session *Session, method, url string, opts SendOptions, 
 	if readErr != nil {
 		err = readErr
 	}
+	payload, charset := decodeBody(httpResp.Header.Get("Content-Type"), httpResp.Header.Get("Content-Encoding"), payload)
 
 	setCookieMap := cookiesFromResponse(httpResp.Header)
 	setCookieStr := cookieMapToString(setCookieMap)
 	all := merged
 	if mergeCookie {
-		if opts.NoRedirect {
-			all = mergeCookieMaps(merged, setCookieMap)
-		} else {
+		switch {
+		case fpJar != nil:
+			all = fpJar.snapshot()
+		case opts.NoRedirect:
+			all = cloneCookieMap(merged)
+			mergeCookies(all, setCookieMap)
+		default:
 			jarMu.Lock()
-			all = mergeCookieMaps(jar)
+			all = jar
 			jarMu.Unlock()
 		}
 		if session != nil {
 			session.mu.Lock()
-			session.Cookie = mergeCookieMaps(all)
+			session.Cookie = all
 			session.mu.Unlock()
 		}
 	}
@@ -357,14 +414,15 @@ func (c *Client) doOnce(session *Session, method, url string, opts SendOptions, 
 	}
 
 	result := &Response{
-		statusCode:     httpResp.StatusCode,
-		body:       payload,
+		statusCode:  httpResp.StatusCode,
+		body:        payload,
 		redirectURL: redirect,
-		setCookie: setCookieStr,
-		allCookie: cookieMapToString(all),
+		setCookie:   setCookieStr,
+		allCookie:   cookieMapToString(all),
 		headers:     httpResp.Header.Clone(),
-		useProxy:   proxy,
+		useProxy:    proxy,
 		elapsedMs:   elapsed,
+		charset:     charset,
 	}
 	if err != nil {
 		return result, err
@@ -378,31 +436,9 @@ func (c *Client) doOnce(session *Session, method, url string, opts SendOptions, 
 // roundTripFunc 将函数适配为 RoundTripper（用于重定向过程中维护 Cookie）。
 type roundTripFunc func(*http.Request) (*http.Response, error)
 
+// RoundTrip 直接调用被包装的函数，满足 http.RoundTripper 接口。
 func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
 	return f(req)
-}
-
-func encodeData(data any) ([]byte, string, error) {
-	if data == nil {
-		return nil, "", nil
-	}
-	switch v := data.(type) {
-	case []byte:
-		return v, "", nil
-	case string:
-		if v == "" {
-			return nil, "", nil
-		}
-		return []byte(v), "", nil
-	case map[string]string:
-		value := url.Values{}
-		for k, oneItem := range v {
-			value.Set(k, oneItem)
-		}
-		return []byte(value.Encode()), "application/x-www-form-urlencoded", nil
-	default:
-		return nil, "", errors.New("不支持的data类型")
-	}
 }
 
 func parseRedirect(resp *http.Response) string {

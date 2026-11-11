@@ -9,7 +9,8 @@ import (
 	"strings"
 )
 
-var errInvalidJSON = errors.New("JSON无效")
+// ErrInvalidJSON 表示输入文本不是合法 JSON。
+var ErrInvalidJSON = errors.New("JSON无效")
 
 func parse(text string) (any, error) {
 	decoder := json.NewDecoder(strings.NewReader(text))
@@ -73,9 +74,158 @@ func compactEncode(value any) (string, error) {
 }
 
 // Valid 判断文本是否为合法 JSON。
-func isValidIP(text string) bool {
+func isValidJSON(text string) bool {
 	_, err := parse(text)
 	return err == nil
+}
+
+// 取值转换 将已解析的任意 JSON 值转为目标类型；无法转换时返回零值。
+
+func valueText(value any) string {
+	if value == nil {
+		return ""
+	}
+	switch v := value.(type) {
+	case string:
+		return v
+	case json.Number:
+		return v.String()
+	case bool:
+		if v {
+			return "true"
+		}
+		return "false"
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64)
+	case float32:
+		return strconv.FormatFloat(float64(v), 'f', -1, 32)
+	case int:
+		return strconv.Itoa(v)
+	case int64:
+		return strconv.FormatInt(v, 10)
+	case int32:
+		return strconv.FormatInt(int64(v), 10)
+	default:
+		encode, err := compactEncode(v)
+		if err != nil {
+			return ""
+		}
+		return encode
+	}
+}
+
+func valueInt(value any) int64 {
+	if value == nil {
+		return 0
+	}
+	switch v := value.(type) {
+	case json.Number:
+		i, err := v.Int64()
+		if err == nil {
+			return i
+		}
+		f, err := v.Float64()
+		if err != nil {
+			return 0
+		}
+		return int64(f)
+	case float64:
+		return int64(v)
+	case float32:
+		return int64(v)
+	case int:
+		return int64(v)
+	case int64:
+		return v
+	case int32:
+		return int64(v)
+	case bool:
+		if v {
+			return 1
+		}
+		return 0
+	case string:
+		s := strings.TrimSpace(v)
+		i, err := strconv.ParseInt(s, 10, 64)
+		if err == nil {
+			return i
+		}
+		f, err := strconv.ParseFloat(s, 64)
+		if err != nil {
+			return 0
+		}
+		return int64(f)
+	default:
+		return 0
+	}
+}
+
+func valueFloat(value any) float64 {
+	if value == nil {
+		return 0
+	}
+	switch v := value.(type) {
+	case json.Number:
+		f, err := v.Float64()
+		if err != nil {
+			return 0
+		}
+		return f
+	case float64:
+		return v
+	case float32:
+		return float64(v)
+	case int:
+		return float64(v)
+	case int64:
+		return float64(v)
+	case int32:
+		return float64(v)
+	case bool:
+		if v {
+			return 1
+		}
+		return 0
+	case string:
+		f, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+		if err != nil {
+			return 0
+		}
+		return f
+	default:
+		return 0
+	}
+}
+
+func valueBool(value any) bool {
+	if value == nil {
+		return false
+	}
+	switch v := value.(type) {
+	case bool:
+		return v
+	case json.Number:
+		f, err := v.Float64()
+		if err != nil {
+			return false
+		}
+		return f != 0
+	case float64:
+		return v != 0
+	case float32:
+		return v != 0
+	case int:
+		return v != 0
+	case int64:
+		return v != 0
+	case int32:
+		return v != 0
+	case string:
+		s := strings.TrimSpace(strings.ToLower(v))
+		return s == "true" || s == "1"
+	default:
+		return false
+	}
 }
 
 // Has 判断路径是否存在。
@@ -98,6 +248,10 @@ func memberCount(text, path string) int {
 	if !exists {
 		return 0
 	}
+	return countValue(value)
+}
+
+func countValue(value any) int {
 	switch obj := value.(type) {
 	case map[string]any:
 		return len(obj)
@@ -115,28 +269,10 @@ func getText(text, path string) string {
 		return ""
 	}
 	value, exists := load(root, path)
-	if !exists || value == nil {
+	if !exists {
 		return ""
 	}
-	switch v := value.(type) {
-	case string:
-		return v
-	case json.Number:
-		return v.String()
-	case bool:
-		if v {
-			return "true"
-		}
-		return "false"
-	case float64:
-		return strconv.FormatFloat(v, 'f', -1, 64)
-	default:
-		encode, err := compactEncode(v)
-		if err != nil {
-			return ""
-		}
-		return encode
-	}
+	return valueText(value)
 }
 
 // GetInt 取路径对应整数；找不到或非数字返回 0。
@@ -146,40 +282,10 @@ func getInt(text, path string) int64 {
 		return 0
 	}
 	value, exists := load(root, path)
-	if !exists || value == nil {
+	if !exists {
 		return 0
 	}
-	switch v := value.(type) {
-	case json.Number:
-		i, err := v.Int64()
-		if err == nil {
-			return i
-		}
-		f, err := v.Float64()
-		if err != nil {
-			return 0
-		}
-		return int64(f)
-	case float64:
-		return int64(v)
-	case bool:
-		if v {
-			return 1
-		}
-		return 0
-	case string:
-		i, err := strconv.ParseInt(strings.TrimSpace(v), 10, 64)
-		if err != nil {
-			f, err2 := strconv.ParseFloat(strings.TrimSpace(v), 64)
-			if err2 != nil {
-				return 0
-			}
-			return int64(f)
-		}
-		return i
-	default:
-		return 0
-	}
+	return valueInt(value)
 }
 
 // GetFloat 取路径对应浮点数；找不到或非数字返回 0。
@@ -189,61 +295,23 @@ func getFloat(text, path string) float64 {
 		return 0
 	}
 	value, exists := load(root, path)
-	if !exists || value == nil {
+	if !exists {
 		return 0
 	}
-	switch v := value.(type) {
-	case json.Number:
-		f, err := v.Float64()
-		if err != nil {
-			return 0
-		}
-		return f
-	case float64:
-		return v
-	case bool:
-		if v {
-			return 1
-		}
-		return 0
-	case string:
-		f, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
-		if err != nil {
-			return 0
-		}
-		return f
-	default:
-		return 0
-	}
+	return valueFloat(value)
 }
 
-// GetBool 取路径对应布尔；找不到返回 false。数字非 0 视为 true；文本 "true"/"1" 为 true。
+// GetBool 取路径对应布尔；找不到返回 false。
 func getBool(text, path string) bool {
 	root, err := parse(text)
 	if err != nil {
 		return false
 	}
 	value, exists := load(root, path)
-	if !exists || value == nil {
+	if !exists {
 		return false
 	}
-	switch v := value.(type) {
-	case bool:
-		return v
-	case json.Number:
-		f, err := v.Float64()
-		if err != nil {
-			return false
-		}
-		return f != 0
-	case float64:
-		return v != 0
-	case string:
-		s := strings.TrimSpace(strings.ToLower(v))
-		return s == "true" || s == "1"
-	default:
-		return false
-	}
+	return valueBool(value)
 }
 
 // GetJSON 取路径对应子树的紧凑 JSON；找不到返回空串。
@@ -352,7 +420,7 @@ func setAndEncode(text, path string, newVal any) (string, error) {
 		if strings.TrimSpace(text) == "" {
 			root = map[string]any{}
 		} else {
-			return "", errInvalidJSON
+			return "", ErrInvalidJSON
 		}
 	}
 	newRoot, err := store(root, path, newVal)
@@ -386,7 +454,7 @@ func setBool(text, path string, value bool) (string, error) {
 func setJSON(text, path, jsonFrag string) (string, error) {
 	value, err := parse(jsonFrag)
 	if err != nil {
-		return "", fmt.Errorf("JSON片段无效: %w", err)
+		return "", fmt.Errorf("%w: 片段无效", ErrInvalidJSON)
 	}
 	return setAndEncode(text, path, value)
 }

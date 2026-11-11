@@ -45,6 +45,17 @@ func (g *gojaBackend) getRaw(name string) (any, bool, error) {
 	}
 }
 
+// interrupt 中断正在执行的脚本；goja 中断后可继续复用。
+func (g *gojaBackend) interrupt() bool {
+	g.runtime.Interrupt(nil)
+	return false
+}
+
+// clearInterrupt 清除未命中执行期的中断标记，避免污染下一次 Eval。
+func (g *gojaBackend) clearInterrupt() {
+	g.runtime.ClearInterrupt()
+}
+
 func (g *gojaBackend) close() {
-	g.runtime = nil
+	// goja Runtime 无需显式释放；引擎关闭后不再引用，交由 GC 回收。
 }

@@ -30,17 +30,31 @@ func parseCookieString(text string) map[string]string {
 	return result
 }
 
+// mergeCookies 将 src 中的非空项合并进 dst（原地修改 dst）。
+func mergeCookies(dst, src map[string]string) {
+	for k, value := range src {
+		if k == "" || strings.TrimSpace(value) == "" {
+			continue // 空值不覆盖已有键
+		}
+		dst[k] = value
+	}
+}
+
 func mergeCookieMaps(parts ...map[string]string) map[string]string {
 	result := make(map[string]string)
 	for _, one := range parts {
-		for k, value := range one {
-			if k == "" || strings.TrimSpace(value) == "" {
-				continue // 空值不覆盖已有键
-			}
-			result[k] = value
-		}
+		mergeCookies(result, one)
 	}
 	return result
+}
+
+// cloneCookieMap 复制 Cookie 映射，返回独立可写的副本。
+func cloneCookieMap(src map[string]string) map[string]string {
+	dst := make(map[string]string, len(src))
+	for k, value := range src {
+		dst[k] = value
+	}
+	return dst
 }
 
 func cookieMapToString(m map[string]string) string {

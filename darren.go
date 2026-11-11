@@ -8,6 +8,7 @@ import (
 	"gitee.com/darren8/go-private-modules/internal/dip"
 	"gitee.com/darren8/go-private-modules/internal/djs"
 	"gitee.com/darren8/go-private-modules/internal/djson"
+	"gitee.com/darren8/go-private-modules/internal/dload"
 	"gitee.com/darren8/go-private-modules/internal/dproxy"
 	"gitee.com/darren8/go-private-modules/internal/dqr"
 	"gitee.com/darren8/go-private-modules/internal/dsync"
@@ -30,6 +31,8 @@ type hmacNS = dcrypto.HMACNS
 type crcNS = dcrypto.CRCNS
 type rsaNS = dcrypto.RSANS
 type sm4NS = dcrypto.SM4NS
+type sm2NS = dcrypto.SM2NS
+type rc4NS = dcrypto.RC4NS
 
 type jsonNS = djson.JSONNS
 type qrNS = dqr.QRNS
@@ -38,6 +41,8 @@ type ipNS = dip.IPNS
 type proxyNS = dproxy.ProxyNS
 type threadNS = dthread.ThreadNS
 type httpNS = dhttp.HTTPNS
+type tlsNS = dhttp.TLSNS
+type downloadNS = dload.DownloadNS
 type jsNS = djs.JSNS
 type syncNS = dsync.SyncNS
 type codecNS = dcodec.CodecNS
@@ -54,8 +59,15 @@ type Task = dthread.Task
 type Session = dhttp.Session
 type Response = dhttp.Response
 type SendOptions = dhttp.SendOptions
+type TLSProfile = dhttp.TLSProfile
+type TLSSpec = dhttp.TLSSpec
+
+type DownloadOptions = dload.Options
+type DownloadResult = dload.Result
 
 type Engine = djs.Engine
+
+type Document = djson.Document
 
 type Mutex = dsync.Mutex
 type RWMutex = dsync.RWMutex
@@ -68,21 +80,25 @@ var (
 	Time timeNS
 	File fileNS
 
-	AES    aesNS
-	DES    desNS
-	DES3   des3NS
-	Hash   hashNS
-	HMAC   hmacNS
-	CRC    crcNS
-	RSA    rsaNS
-	SM4    sm4NS
-	JSON   jsonNS
-	QR     qrNS
-	IP     ipNS
-	Proxy  proxyNS
-	Thread threadNS
-	HTTP   httpNS
-	JS     jsNS
-	Sync   syncNS
-	Codec  codecNS
+	AES      aesNS
+	DES      desNS
+	DES3     des3NS
+	Hash     hashNS
+	HMAC     hmacNS
+	CRC      crcNS
+	RSA      rsaNS
+	SM4      sm4NS
+	SM2      sm2NS
+	RC4      rc4NS
+	JSON     jsonNS
+	QR       qrNS
+	IP       ipNS
+	Proxy    proxyNS
+	Thread   threadNS
+	HTTP     httpNS
+	TLS      tlsNS
+	Download downloadNS
+	JS       jsNS
+	Sync     syncNS
+	Codec    codecNS
 )

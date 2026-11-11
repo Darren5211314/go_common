@@ -13,14 +13,14 @@ import (
 
 const (
 	publicTimeout = 3 * time.Second
-	publicUA = "Mozilla/5.0 (compatible; darren-ip/1.0)"
+	publicUA      = "Mozilla/5.0 (compatible; darren-ip/1.0)"
 )
 
 type publicSource struct {
-	name string
-	addr string
+	name  string
+	addr  string
 	field string // 空=整段正文当 IP；非空=JSON 点号路径
-	desc string // 健康/特性注释
+	desc  string // 健康/特性注释
 }
 
 // 外网源表 接口编号 1 起连续；仅收录实测可用源。

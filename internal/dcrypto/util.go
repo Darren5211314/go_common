@@ -7,11 +7,16 @@ import (
 )
 
 var (
-	errKeyLen = errors.New("密钥长度不正确")
-	errIVLen  = errors.New("IV/Nonce长度不正确")
-	errPadding    = errors.New("PKCS7填充无效")
-	errCiphertext    = errors.New("密文无效")
-	errData    = errors.New("数据无效")
+	// ErrKeyLen 密钥长度不正确。
+	ErrKeyLen = errors.New("密钥长度不正确")
+	// ErrIVLen IV/Nonce 长度不正确。
+	ErrIVLen = errors.New("IV/Nonce长度不正确")
+	// ErrPadding PKCS7 填充无效。
+	ErrPadding = errors.New("PKCS7填充无效")
+	// ErrCiphertext 密文无效。
+	ErrCiphertext = errors.New("密文无效")
+	// ErrInvalidData 数据无效。
+	ErrInvalidData = errors.New("数据无效")
 )
 
 func decodeHex(text string) ([]byte, error) {
@@ -40,15 +45,15 @@ func pkcs7Pad(data []byte, blockSize int) []byte {
 func pkcs7Unpad(data []byte, blockSize int) ([]byte, error) {
 	n := len(data)
 	if n == 0 || n%blockSize != 0 {
-		return nil, errPadding
+		return nil, ErrPadding
 	}
 	padLen := int(data[n-1])
 	if padLen == 0 || padLen > blockSize || padLen > n {
-		return nil, errPadding
+		return nil, ErrPadding
 	}
 	for i := 0; i < padLen; i++ {
 		if data[n-1-i] != byte(padLen) {
-			return nil, errPadding
+			return nil, ErrPadding
 		}
 	}
 	return data[:n-padLen], nil

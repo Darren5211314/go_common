@@ -14,6 +14,22 @@
 //
 // Text（TextNS）方法在找不到内容、空输入等情况下返回空字符串，不返回 error。
 // 加解密、文件、系统调用等后续能力返回 (结果, error)。
+// 各模块的哨兵错误在根包导出（如 ErrEmptyURL / ErrProxyClosed / ErrTaskCanceled / ErrKeyLen），
+// 可用 errors.Is 精确判断；不同模块同名错误已加前缀（ErrThread* / ErrProxy* / ErrJS*）。
+//
+// # 日志配置
+//
+// 默认彩色控制台输出。需要落盘时：
+//
+//	darren.ConfigureLog(darren.LogConfig{
+//	    Level: "info", Console: true, File: "logs/app.log",
+//	    MaxSizeMB: 100, MaxBackups: 5, Compress: true,
+//	})
+//	darren.SetLogLevel("debug")   // 动态调级别，输出目标不变
+//	darren.SetLogFile("")         // 关闭文件输出
+//	darren.SyncLog()
+//
+// 文件输出为 JSON 行，按大小轮转；MaxBackups<0 表示不清理历史文件。
 //
 // # 文本约定
 //
@@ -54,12 +70,21 @@
 //
 // # 加解密约定
 //
-// 命名空间：AES、DES、DES3、SM4、Hash、HMAC、CRC、RSA、JSON、QR、IP、Proxy、Thread、HTTP、JS、Sync、Codec。
+// 命名空间：AES、DES、DES3、SM4、SM2、RC4、Hash、HMAC、CRC、RSA、JSON、QR、IP、Proxy、Thread、HTTP、TLS、Download、JS、Sync、Codec。
 // 模式写进方法名，例如 AES.EncryptCBC / EncryptECB / EncryptGCM。
 // 密钥、IV/nonce、data、摘要、HMAC 均为十六进制字符串；明文为普通 string。
 // CBC/ECB 使用 PKCS7；GCM 返回「data||tag」hex，nonce 单独参数传入。
+// 警告：ECB 会泄露明文结构，仅为兼容既有协议保留，新数据请用 CBC/GCM。
+// RSA：Encrypt/Decrypt 为 PKCS#1 v1.5（仅为兼容旧协议）；新数据请用 EncryptOAEP/DecryptOAEP（SHA-256）。
+// EncryptNoPadding/DecryptNoPadding 为 RSA_NO_PADDING（教科书式裸 RSA）：
+// 入参与返回值都是定长十六进制块（长度 = 模长），不做任何填充，解密后前导 0x00 原样保留，
+// 仅用于自拼装 PKCS#1 块或对接既有协议，绝不可直接加密业务数据。
 // 国密：Hash.SM3；SM4 固定 128-bit 密钥，支持 CBC/ECB/GCM（依赖 emmansun/gmsm）。
-// Hash/CRC 只返回值；加解密、HMAC、RSA、JSON.Set*、QR、IP、Proxy、Thread.Post、HTTP.Send 等返回 (结果, error)。
+// SM2：GenerateKeyPair 公钥 65 字节（04 开头）、私钥 32 字节，均为十六进制；
+// Encrypt/Decrypt 为 C1C3C2（国密标准），EncryptC1C2C3/DecryptC1C2C3 兼容旧系统；
+// Sign/Verify 为 SM3 + SM2（默认 UID），签名为 ASN.1 DER 的十六进制。
+// RC4：Encrypt/Decrypt 为同一运算，key 与密文均为十六进制；RC4 已不安全，仅供逆向复现旧协议。
+// Hash/CRC 只返回值；加解密、HMAC、RSA、SM2、RC4、JSON.Set*、QR、IP、Proxy、Thread.Post、HTTP.Send 等返回 (结果, error)。
 //
 //	摘要 := darren.Hash.MD5("abc")
 //	本机 := darren.IP.Local()
@@ -70,9 +95,10 @@
 // # JS 约定
 //
 // JS.Create("goja"|"v8"|"" ) 得到有状态引擎；空=goja。
-// V8 需 CGO，且 rogchap/v8go 仅提供 Linux/macOS 预编译库；Windows 请用 goja。
-// 即使只用 goja，go.mod 仍拉取 v8go（体积大）；后续可改为 opt-in tag / 子模块。
-// SetVar / Eval / EvalFile / GetString / GetInt / GetFloat / GetBool / Close。
+// V8 为可选能力：需 CGO_ENABLED=1、非 Windows，且编译时加 -tags v8；其余情况自动回退为不支持提示。
+// 默认构建不编译 v8go，也不要求本机安装 V8 库。
+// SetVar / Eval / EvalContext / EvalFile / EvalFileContext / GetString / GetInt / GetFloat / GetBool / Close。
+// EvalContext 取消会中断脚本：goja 中断后可继续复用，v8 中断后引擎自动关闭。
 // 单实例内部互斥锁，多 goroutine 共用安全但串行；高并发请多实例。
 //
 // # Sync 约定
@@ -86,12 +112,20 @@
 // QueryParam(rawURL, key) 取查询参数；支持完整 URL 或纯 a=1&b=2；找不到返回空串。
 // Base64Encode / Base64Decode（StdEncoding）；Base64URLEncode / Base64URLDecode（RawURLEncoding）。
 // HexEncode / HexDecode（小写）；IsUTF8；ToGBK / FromGBK 返回 (结果, error)。
+// 字符集：DetectCharset(Content-Type, 字节) 按 BOM → Content-Type → HTML meta → UTF-8 → gb18030 推断；
+// ToUTF8(字节, 字符集) 转 UTF-8；AutoToUTF8 一步完成；Convert 支持 gbk/big5/shift_jis/windows-1252 等互转。
 //
 // # JSON 约定
 //
 // 路径用点号分隔，数组下标为数字段（data.tags.0）。
 // 取值找不到或非法返回空字符串 / 0 / false；SetString/SetInt/… 写回新 JSON 并创建中间节点。
 // Compact / Pretty 非法输入返回空串。
+// 需要对同一文本反复读写时用 JSON.Parse 得到 *Document（只解析一次）：
+//
+//	doc, _ := darren.JSON.Parse(text)
+//	doc.GetString("user.name")
+//	doc.SetInt("user.age", 18)
+//	text = doc.JSON()
 //
 // # QR 约定
 //
@@ -123,16 +157,43 @@
 //
 // # HTTP 约定
 //
-// HTTP.Send / HTTP.NewSession / HTTP.SetProxyPool（共用默认客户端）。
-// SendOptions：Data、Cookie、Headers、NoRedirect、UseProxy、Proxy、MaxRetries、Timeout、CloseMergeCookie。
+// HTTP.Send / HTTP.SendContext / HTTP.NewSession / HTTP.SetProxyPool（共用默认客户端）。
+// SendOptions：Context、Data、Cookie、Headers、NoRedirect、UseProxy、Proxy、MaxRetries、Timeout、CloseMergeCookie、Fingerprint。
+// Context 为空用 context.Background；也可用 SendContext/Session.SendContext 传入超时或取消。
 // UseProxy=false 直连；=true 且 Proxy 非空用手动；=true 且空则粘性/池/直连。
 // Timeout/MaxRetries 未填或 <=0 用内置默认（10s / 3 次）；CloseMergeCookie 默认 false（合并）。
-// Data：nil/空串无 body；[]byte/string 原样；map[string]string 为表单。
+// Data：nil/空串无 body；[]byte/string 原样；map[string]string 或 url.Values 为表单；
+// map[string]any、struct、slice 自动 JSON；*Form/Form 为 multipart（支持文件上传）。
+// 自动解压 br/gzip/deflate；文本响应按 Content-Type/meta 探测字符集并转为 UTF-8（GetCharset 返回原字符集）。
 // Cookie 支持 a=1; b=2 与 a=1&b=2；值中勿含未编码的 &。
 // NoRedirect=false 跟随重定向时跨跳累积 Cookie（跨域仍带回）；空值（P_ck_ctl=）不合并、不序列化。
 // Session.SetCookie 用整串覆盖会话 Cookie（同样跳过空值）。
 // 直连复用 KeepAlive；代理禁用 KeepAlive。仅超时/连接/代理/TLS 及 502/503/504 可重试。
-// Response：GetStatusCode、GetBody、GetBytes、GetLocation、GetSetCookie、GetCookie、GetHeaders、GetHeader、GetUseProxy、GetElapsedMs。
+// Response：GetStatusCode、GetBody、GetBytes、GetLocation、GetSetCookie、GetCookie、GetHeaders、GetHeader、GetUseProxy、GetElapsedMs、GetCharset。
+//
+// # 指纹约定
+//
+// SendOptions.Fingerprint 为空时使用标准 net/http；字符串指定内置指纹（TLS.Profiles 可枚举，TLS.Default 为默认值）；
+// *TLSProfile 可追加 ForceHTTP1 / InsecureSkipVerify / RandomExtensionOrder，或通过 Spec 自定义 ClientHello。
+// 指纹客户端基于 tls-client（uTLS + fhttp），TLS 与 HTTP/2 指纹与所选浏览器一致，仍为纯 Go、无 CGO。
+// 同一 Send 可同时使用指纹与代理。可通过 https://tls.peet.ws/api/all 自查 JA3/JA4 与 H2 指纹。
+//
+//	darren.HTTP.Send("GET", url, darren.SendOptions{Fingerprint: "chrome_133"})
+//	darren.HTTP.Send("GET", url, darren.SendOptions{
+//	    Fingerprint: &darren.TLSProfile{Name: "chrome_133", ForceHTTP1: true},
+//	})
+//
+// # 下载约定
+//
+// Download.File(url, path, opts)：opts 可省略。支持 Resume 断点续传（.part 文件）、Concurrency 分片并发、
+// LimitKBps 全局限速、Progress 进度回调、Proxy 代理与 Fingerprint 指纹。
+// path 传目录（已存在目录或以 / \ 结尾）时自动取 URL 文件名。
+// 服务端不支持 Range 时自动降级为单连接；失败按 Retries 重试（默认 3 次）。
+//
+//	darren.Download.File(url, "data/", darren.DownloadOptions{
+//	    Resume: true, Concurrency: 4, LimitKBps: 2048,
+//	    Progress: func(done, total int64) { /* 进度 */ },
+//	})
 //
 // # 扩展方式
 //

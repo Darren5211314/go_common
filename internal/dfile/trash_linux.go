@@ -16,7 +16,7 @@ import (
 func moveToTrash(path string) error {
 	path = strings.TrimSpace(path)
 	if path == "" {
-		return errors.New("路径为空")
+		return ErrEmptyPath
 	}
 	absPath, err := filepath.Abs(path)
 	if err != nil {

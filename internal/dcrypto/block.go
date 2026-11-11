@@ -7,7 +7,7 @@ import (
 func encryptCBC(block cipher.Block, data []byte, IV []byte) ([]byte, error) {
 	blockSize := block.BlockSize()
 	if len(IV) != blockSize {
-		return nil, errIVLen
+		return nil, ErrIVLen
 	}
 	padded := pkcs7Pad(data, blockSize)
 	out := make([]byte, len(padded))
@@ -18,10 +18,10 @@ func encryptCBC(block cipher.Block, data []byte, IV []byte) ([]byte, error) {
 func decryptCBC(block cipher.Block, data []byte, IV []byte) ([]byte, error) {
 	blockSize := block.BlockSize()
 	if len(IV) != blockSize {
-		return nil, errIVLen
+		return nil, ErrIVLen
 	}
 	if len(data) == 0 || len(data)%blockSize != 0 {
-		return nil, errCiphertext
+		return nil, ErrCiphertext
 	}
 	out := make([]byte, len(data))
 	cipher.NewCBCDecrypter(block, IV).CryptBlocks(out, data)
@@ -41,7 +41,7 @@ func encryptECB(block cipher.Block, data []byte) ([]byte, error) {
 func decryptECB(block cipher.Block, data []byte) ([]byte, error) {
 	blockSize := block.BlockSize()
 	if len(data) == 0 || len(data)%blockSize != 0 {
-		return nil, errCiphertext
+		return nil, ErrCiphertext
 	}
 	out := make([]byte, len(data))
 	for offset := 0; offset < len(data); offset += blockSize {

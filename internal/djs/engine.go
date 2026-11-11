@@ -1,21 +1,31 @@
-// Package djs 嵌入式 JS 引擎：默认 goja（免 CGO），可选 V8（需 CGO）。
+// Package djs 嵌入式 JS 引擎：默认 goja（免 CGO），可选 V8（需 CGO 且 -tags v8）。
 package djs
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 var (
-	errClosed     = errors.New("引擎已关闭")
-	errEmptyCode     = errors.New("代码为空")
-	errEmptyVarName = errors.New("变量名为空")
-	errVarNotFound = errors.New("变量不存在")
-	errTypeMismatch   = errors.New("变量类型不符")
-	errUnsupportedEngine = errors.New("不支持的引擎")
+	// ErrClosed 引擎已关闭。
+	ErrClosed = errors.New("引擎已关闭")
+	// ErrEmptyCode 代码为空。
+	ErrEmptyCode = errors.New("代码为空")
+	// ErrEmptyVarName 变量名为空。
+	ErrEmptyVarName = errors.New("变量名为空")
+	// ErrVarNotFound 变量不存在。
+	ErrVarNotFound = errors.New("变量不存在")
+	// ErrTypeMismatch 变量类型不符。
+	ErrTypeMismatch = errors.New("变量类型不符")
+	// ErrUnsupportedEngine 不支持的引擎。
+	ErrUnsupportedEngine = errors.New("不支持的引擎")
+	// ErrEmptyPath 文件路径为空。
+	ErrEmptyPath = errors.New("路径为空")
 )
 
 // 后端 具体 JS 实现。
@@ -23,18 +33,26 @@ type backend interface {
 	eval(code string) (string, error)
 	setVar(name string, value any) error
 	getRaw(name string) (any, bool, error)
+	// interrupt 中断当前执行；返回 true 表示中断后该后端不可再复用。
+	interrupt() bool
+	// clearInterrupt 清除可能残留的中断标记，保证引擎可安全复用。
+	clearInterrupt()
 	close()
+}
+
+type backendBox struct {
+	impl backend
 }
 
 // Engine 有状态 JS 引擎（内部加锁，多 goroutine 共用会串行，不崩溃）。
 type Engine struct {
-	mu   sync.Mutex
-	backend  backend
+	mu     sync.Mutex
+	box    atomic.Pointer[backendBox]
 	closed bool
-	name  string
+	name   string
 }
 
-// 新建引擎 按名称创建后端；空或 goja 用 goja；v8 需 CGO。
+// 新建引擎 按名称创建后端；空或 goja 用 goja；v8 需 CGO + -tags v8。
 func newEngine(engineName string) (*Engine, error) {
 	name := strings.ToLower(strings.TrimSpace(engineName))
 	if name == "" {
@@ -42,7 +60,7 @@ func newEngine(engineName string) (*Engine, error) {
 	}
 	var (
 		backendInst backend
-		err   error
+		err         error
 	)
 	switch name {
 	case "goja":
@@ -50,12 +68,14 @@ func newEngine(engineName string) (*Engine, error) {
 	case "v8":
 		backendInst, err = newV8()
 	default:
-		return nil, fmt.Errorf("%w: %s（支持 goja / v8）", errUnsupportedEngine, engineName)
+		return nil, fmt.Errorf("%w: %s（支持 goja / v8）", ErrUnsupportedEngine, engineName)
 	}
 	if err != nil {
 		return nil, err
 	}
-	return &Engine{backend: backendInst, name: name}, nil
+	engine := &Engine{name: name}
+	engine.box.Store(&backendBox{impl: backendInst})
+	return engine, nil
 }
 
 // Close 释放引擎资源。
@@ -69,9 +89,8 @@ func (e *Engine) Close() {
 		return
 	}
 	e.closed = true
-	if e.backend != nil {
-		e.backend.close()
-		e.backend = nil
+	if box := e.box.Swap(nil); box != nil {
+		box.impl.close()
 	}
 }
 
@@ -83,63 +102,150 @@ func (e *Engine) Name() string {
 	return e.name
 }
 
+func (e *Engine) loadBackend() (backend, error) {
+	box := e.box.Load()
+	if box == nil {
+		return nil, ErrClosed
+	}
+	return box.impl, nil
+}
+
 // Eval 执行代码，返回最后表达式的字符串形式。
 func (e *Engine) Eval(code string) (string, error) {
 	code = strings.TrimSpace(code)
 	if code == "" {
-		return "", errEmptyCode
+		return "", ErrEmptyCode
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.closed || e.backend == nil {
-		return "", errClosed
+	if e.closed {
+		return "", ErrClosed
 	}
-	return e.backend.eval(code)
+	impl, err := e.loadBackend()
+	if err != nil {
+		return "", err
+	}
+	return impl.eval(code)
+}
+
+// EvalContext 执行代码并支持 ctx 取消（取消会中断脚本执行）。
+// 对 goja 中断后引擎仍可复用；对 v8 中断后引擎会被关闭。
+func (e *Engine) EvalContext(ctx context.Context, code string) (string, error) {
+	if ctx == nil {
+		return e.Eval(code)
+	}
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	code = strings.TrimSpace(code)
+	if code == "" {
+		return "", ErrEmptyCode
+	}
+
+	impl, err := e.loadBackend()
+	if err != nil {
+		return "", err
+	}
+
+	e.mu.Lock()
+	if e.closed {
+		e.mu.Unlock()
+		return "", ErrClosed
+	}
+
+	stopWatch := make(chan struct{})
+	watchDone := make(chan struct{})
+	var permanent atomic.Bool
+	go func() {
+		defer close(watchDone)
+		select {
+		case <-ctx.Done():
+			permanent.Store(impl.interrupt())
+		case <-stopWatch:
+		}
+	}()
+
+	result, evalErr := impl.eval(code)
+
+	close(stopWatch)
+	<-watchDone // 确保不再有 goroutine 触碰后端，再释放锁供 Close 使用
+	// 若中断发生在脚本已结束之后，goja 会把它留给下一次执行；这里统一清除。
+	impl.clearInterrupt()
+	e.mu.Unlock()
+
+	if ctxErr := ctx.Err(); ctxErr != nil {
+		if permanent.Load() {
+			e.Close()
+		}
+		return "", ctxErr
+	}
+	return result, evalErr
 }
 
 // EvalFile 读取文件并执行。
 func (e *Engine) EvalFile(path string) (string, error) {
-	path = strings.TrimSpace(path)
-	if path == "" {
-		return "", errors.New("路径为空")
-	}
-	data, err := os.ReadFile(path)
+	data, err := readScript(path)
 	if err != nil {
 		return "", err
 	}
 	return e.Eval(string(data))
 }
 
+// EvalFileContext 读取文件并执行，支持 ctx 取消。
+func (e *Engine) EvalFileContext(ctx context.Context, path string) (string, error) {
+	data, err := readScript(path)
+	if err != nil {
+		return "", err
+	}
+	return e.EvalContext(ctx, string(data))
+}
+
+func readScript(path string) ([]byte, error) {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return nil, ErrEmptyPath
+	}
+	return os.ReadFile(path)
+}
+
 // SetVar 设置全局变量。
 func (e *Engine) SetVar(name string, value any) error {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return errEmptyVarName
+		return ErrEmptyVarName
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.closed || e.backend == nil {
-		return errClosed
+	if e.closed {
+		return ErrClosed
 	}
-	return e.backend.setVar(name, normalizeValue(value))
+	impl, err := e.loadBackend()
+	if err != nil {
+		return err
+	}
+	return impl.setVar(name, normalizeValue(value))
 }
 
 func (e *Engine) getRawLocked(name string) (any, error) {
 	name = strings.TrimSpace(name)
 	if name == "" {
-		return nil, errEmptyVarName
+		return nil, ErrEmptyVarName
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.closed || e.backend == nil {
-		return nil, errClosed
+	if e.closed {
+		return nil, ErrClosed
 	}
-	value, exists, err := e.backend.getRaw(name)
+	impl, err := e.loadBackend()
+	if err != nil {
+		return nil, err
+	}
+	value, exists, err := impl.getRaw(name)
 	if err != nil {
 		return nil, err
 	}
 	if !exists {
-		return nil, errVarNotFound
+		return nil, ErrVarNotFound
 	}
 	return value, nil
 }
@@ -178,7 +284,7 @@ func (e *Engine) GetInt(name string) (int64, error) {
 	case float32:
 		return int64(v), nil
 	default:
-		return 0, errTypeMismatch
+		return 0, ErrTypeMismatch
 	}
 }
 
@@ -198,7 +304,7 @@ func (e *Engine) GetFloat(name string) (float64, error) {
 	case int:
 		return float64(v), nil
 	default:
-		return 0, errTypeMismatch
+		return 0, ErrTypeMismatch
 	}
 }
 
@@ -210,7 +316,7 @@ func (e *Engine) GetBool(name string) (bool, error) {
 	}
 	b, ok := value.(bool)
 	if !ok {
-		return false, errTypeMismatch
+		return false, ErrTypeMismatch
 	}
 	return b, nil
 }

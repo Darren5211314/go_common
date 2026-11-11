@@ -10,29 +10,37 @@ import (
 )
 
 var (
-	errNotStarted   = errors.New("线程池未启动")
-	errStopped   = errors.New("线程池已停止")
-	errNilTask   = errors.New("任务为空")
-	errWaitTimeout = errors.New("等待任务超时")
-	errTaskCanceled = errors.New("任务已取消")
+	// ErrNotStarted 线程池尚未启动。
+	ErrNotStarted = errors.New("线程池未启动")
+	// ErrStopped 线程池已停止。
+	ErrStopped = errors.New("线程池已停止")
+	// ErrNilTask 投递的任务为 nil。
+	ErrNilTask = errors.New("任务为空")
+	// ErrWaitTimeout 等待任务结果超时。
+	ErrWaitTimeout = errors.New("等待任务超时")
+	// ErrTaskCanceled 任务被强制停止取消（尚未执行）。
+	ErrTaskCanceled = errors.New("任务已取消")
 )
+
+const workerIdleTick = 50 * time.Millisecond
 
 // ThreadStats 瞬时与累计统计。
 type ThreadStats struct {
-	MaxWorkers int
-	Running int
-	Idle   int
-	Queued   int
-	Done   int64
-	Fail     int64
-	Posted   int64
+	MaxWorkers int   // 当前最大线程数
+	Running    int   // 正在执行的任务数
+	Idle       int   // 空闲 worker 数
+	Queued     int   // 队列中等待的任务数
+	Done       int64 // 累计完成数（含失败）
+	Fail       int64 // 累计失败数（返回 error 或 panic）
+	Posted     int64 // 累计投递数
 }
 
 // Task 可等待结果的任务句柄。
 type Task struct {
 	done   chan struct{}
-	result   any
-	err   error
+	result any
+	err    error
+
 	doneOnce sync.Once
 }
 
@@ -47,7 +55,7 @@ func (t *Task) finish(result any, err error) {
 // Wait 阻塞直到任务完成。
 func (t *Task) Wait() (any, error) {
 	if t == nil {
-		return nil, errNilTask
+		return nil, ErrNilTask
 	}
 	<-t.done
 	return t.result, t.err
@@ -56,7 +64,7 @@ func (t *Task) Wait() (any, error) {
 // WaitTimeout 最多等待秒数；超时返回错误。
 func (t *Task) WaitTimeout(sec int) (any, error) {
 	if t == nil {
-		return nil, errNilTask
+		return nil, ErrNilTask
 	}
 	if sec < 0 {
 		return t.Wait()
@@ -67,45 +75,47 @@ func (t *Task) WaitTimeout(sec int) (any, error) {
 	case <-t.done:
 		return t.result, t.err
 	case <-choice.C:
-		return nil, errWaitTimeout
+		return nil, ErrWaitTimeout
 	}
 }
 
 type internalTask struct {
-	noResult func()
+	noResult   func()
 	withResult func() (any, error)
-	handle   *Task
+	handle     *Task
 }
 
 // ThreadPool 可伸缩 worker 池。
 type ThreadPool struct {
 	mu sync.Mutex
 
-	maxWorkers int
+	maxWorkers  int
 	liveWorkers int
-	running   int
-	queueCap int
+	running     int
+	queueCap    int
 
-	queue   chan *internalTask
+	queue  chan *internalTask
 	quitCh chan struct{}
 
 	started bool
 	stopped bool
-	paused bool
-	force  bool
+	paused  bool
+	force   bool
 
 	pauseCond *sync.Cond
+	// taskWG 记录已入队但未完成的任务数（含执行中），用于无轮询地等待排空。
+	taskWG sync.WaitGroup
 
-	submitCtx context.Context
-	submitCancel  context.CancelFunc
-	taskCtx context.Context
-	taskCanceled  context.CancelFunc
+	submitCtx    context.Context
+	submitCancel context.CancelFunc
+	taskCtx      context.Context
+	taskCanceled context.CancelFunc
 
 	workerWait sync.WaitGroup
 
 	Submitted atomic.Int64
 	Completed atomic.Int64
-	Failed   atomic.Int64
+	Failed    atomic.Int64
 }
 
 // Create 创建线程池；最大线程数 <=0 时为 1。默认队列容量 = 最大*4。
@@ -116,12 +126,12 @@ func newClient(maxWorkers int) *ThreadPool {
 	submitCtx, submitCancel := context.WithCancel(context.Background())
 	taskCtx, taskCanceled := context.WithCancel(context.Background())
 	p := &ThreadPool{
-		maxWorkers: maxWorkers,
-		queueCap: maxWorkers * 4,
-		submitCtx: submitCtx,
-		submitCancel:  submitCancel,
-		taskCtx: taskCtx,
-		taskCanceled:  taskCanceled,
+		maxWorkers:   maxWorkers,
+		queueCap:     maxWorkers * 4,
+		submitCtx:    submitCtx,
+		submitCancel: submitCancel,
+		taskCtx:      taskCtx,
+		taskCanceled: taskCanceled,
 	}
 	p.pauseCond = sync.NewCond(&p.mu)
 	return p
@@ -152,7 +162,7 @@ func (p *ThreadPool) Start() error {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	if p.stopped {
-		return errStopped
+		return ErrStopped
 	}
 	if p.started {
 		return nil
@@ -189,12 +199,14 @@ func (p *ThreadPool) SetMaxWorkers(count int) {
 	p.pauseCond.Broadcast()
 }
 
+// Pause 暂停 worker 取任务；已在执行的任务继续跑完。
 func (p *ThreadPool) Pause() {
 	p.mu.Lock()
 	p.paused = true
 	p.mu.Unlock()
 }
 
+// Resume 恢复取任务。
 func (p *ThreadPool) Resume() {
 	p.mu.Lock()
 	p.paused = false
@@ -204,10 +216,10 @@ func (p *ThreadPool) Resume() {
 
 func (p *ThreadPool) canSubmitLocked() error {
 	if !p.started {
-		return errNotStarted
+		return ErrNotStarted
 	}
 	if p.stopped {
-		return errStopped
+		return ErrStopped
 	}
 	return nil
 }
@@ -220,6 +232,8 @@ func (p *ThreadPool) submitInternal(item *internalTask) error {
 	}
 	queue := p.queue
 	submitCtx := p.submitCtx
+	// 在持锁时登记任务，确保 Stop 的 Wait 不会与 Add 发生竞争。
+	p.taskWG.Add(1)
 	p.mu.Unlock()
 
 	select {
@@ -227,14 +241,15 @@ func (p *ThreadPool) submitInternal(item *internalTask) error {
 		p.Submitted.Add(1)
 		return nil
 	case <-submitCtx.Done():
-		return errStopped
+		p.taskWG.Done()
+		return ErrStopped
 	}
 }
 
 // Post 投递无返回值任务；队列满时阻塞。
 func (p *ThreadPool) Post(task func()) error {
 	if task == nil {
-		return errNilTask
+		return ErrNilTask
 	}
 	return p.submitInternal(&internalTask{noResult: task})
 }
@@ -242,7 +257,7 @@ func (p *ThreadPool) Post(task func()) error {
 // PostTask 投递有返回值任务，返回可等待句柄。
 func (p *ThreadPool) PostTask(task func() (any, error)) (*Task, error) {
 	if task == nil {
-		return nil, errNilTask
+		return nil, ErrNilTask
 	}
 	handle := &Task{done: make(chan struct{})}
 	if err := p.submitInternal(&internalTask{withResult: task, handle: handle}); err != nil {
@@ -252,12 +267,14 @@ func (p *ThreadPool) PostTask(task func() (any, error)) (*Task, error) {
 	return handle, nil
 }
 
+// RunningCount 返回正在执行的任务数。
 func (p *ThreadPool) RunningCount() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return p.running
 }
 
+// IdleCount 返回空闲 worker 数（暂停时仍按存活数减执行数计算）。
 func (p *ThreadPool) IdleCount() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -268,6 +285,7 @@ func (p *ThreadPool) IdleCount() int {
 	return idle
 }
 
+// QueueCount 返回队列中等待的任务数。
 func (p *ThreadPool) QueueCount() int {
 	p.mu.Lock()
 	queue := p.queue
@@ -278,6 +296,7 @@ func (p *ThreadPool) QueueCount() int {
 	return len(queue)
 }
 
+// Stats 返回统计快照。
 func (p *ThreadPool) Stats() ThreadStats {
 	p.mu.Lock()
 	max := p.maxWorkers
@@ -295,28 +314,12 @@ func (p *ThreadPool) Stats() ThreadStats {
 	}
 	return ThreadStats{
 		MaxWorkers: max,
-		Running: running,
-		Idle:   idle,
-		Queued:   queued,
-		Done:   p.Completed.Load(),
-		Fail:     p.Failed.Load(),
-		Posted:   p.Submitted.Load(),
-	}
-}
-
-func (p *ThreadPool) waitDrain() {
-	for {
-		p.mu.Lock()
-		queued := 0
-		if p.queue != nil {
-			queued = len(p.queue)
-		}
-		running := p.running
-		p.mu.Unlock()
-		if queued == 0 && running == 0 {
-			return
-		}
-		time.Sleep(5 * time.Millisecond)
+		Running:    running,
+		Idle:       idle,
+		Queued:     queued,
+		Done:       p.Completed.Load(),
+		Fail:       p.Failed.Load(),
+		Posted:     p.Submitted.Load(),
 	}
 }
 
@@ -346,7 +349,8 @@ func (p *ThreadPool) Stop() {
 	p.pauseCond.Broadcast()
 	p.mu.Unlock()
 
-	p.waitDrain()
+	// 队列由 worker 正常消费，taskWG 归零即全部完成（不再轮询）。
+	p.taskWG.Wait()
 	p.signalWorkersAndWait()
 }
 
@@ -367,36 +371,30 @@ func (p *ThreadPool) ForceStop() {
 	p.mu.Unlock()
 
 	// 丢弃排队中的任务
+drain:
 	for {
-		choice := false
 		select {
 		case item := <-queue:
 			if item.handle != nil {
-				item.handle.finish(nil, errTaskCanceled)
+				item.handle.finish(nil, ErrTaskCanceled)
 			}
-			choice = true
+			p.taskWG.Done()
 		default:
-		}
-		if !choice {
-			break
+			break drain
 		}
 	}
 
-	// 等当前执行中结束
-	for {
-		p.mu.Lock()
-		running := p.running
-		p.mu.Unlock()
-		if running == 0 {
-			break
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
+	// 等待执行中的任务结束（含被 worker 取走后判定为取消的任务）。
+	p.taskWG.Wait()
 	p.signalWorkersAndWait()
 }
 
 func (p *ThreadPool) workerLoop() {
 	defer p.workerWait.Done()
+
+	idleTick := time.NewTicker(workerIdleTick)
+	defer idleTick.Stop()
+
 	for {
 		p.mu.Lock()
 		for p.paused && !p.stopped {
@@ -412,14 +410,7 @@ func (p *ThreadPool) workerLoop() {
 		quitCh := p.quitCh
 		p.mu.Unlock()
 
-		if force {
-			p.mu.Lock()
-			p.liveWorkers--
-			p.mu.Unlock()
-			return
-		}
-
-		if quitCh == nil {
+		if force || quitCh == nil {
 			p.mu.Lock()
 			p.liveWorkers--
 			p.mu.Unlock()
@@ -434,15 +425,19 @@ func (p *ThreadPool) workerLoop() {
 			return
 		case item := <-queue:
 			p.mu.Lock()
-			if p.force {
-				p.mu.Unlock()
+			canceled := p.force
+			if !canceled {
+				p.running++
+			}
+			p.mu.Unlock()
+
+			if canceled {
 				if item.handle != nil {
-					item.handle.finish(nil, errTaskCanceled)
+					item.handle.finish(nil, ErrTaskCanceled)
 				}
+				p.taskWG.Done()
 				continue
 			}
-			p.running++
-			p.mu.Unlock()
 
 			fail := p.runOne(item)
 
@@ -453,9 +448,9 @@ func (p *ThreadPool) workerLoop() {
 			if fail {
 				p.Failed.Add(1)
 			}
-		case <-time.After(50 * time.Millisecond):
-			// 空闲时检查缩容
-			continue
+			p.taskWG.Done()
+		case <-idleTick.C:
+			// 空闲时复查暂停/缩容条件，复用同一个 Ticker 避免每轮新建 timer。
 		}
 	}
 }

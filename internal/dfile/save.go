@@ -1,7 +1,6 @@
 package dfile
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -18,7 +17,7 @@ const defaultTextSep = "----"
 func saveText(path, sep string, overwrite bool, content ...string) error {
 	path = strings.TrimSpace(path)
 	if path == "" {
-		return errors.New("路径为空")
+		return ErrEmptyPath
 	}
 	if sep == "" {
 		sep = defaultTextSep

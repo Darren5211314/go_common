@@ -10,7 +10,7 @@ func parseSM4Key(keyHex string) ([]byte, error) {
 		return nil, err
 	}
 	if len(key) != 16 {
-		return nil, errKeyLen
+		return nil, ErrKeyLen
 	}
 	return key, nil
 }
@@ -62,6 +62,9 @@ func SM4DecryptCBC(data, keyHex, IVhex string) (string, error) {
 }
 
 // SM4EncryptECB SM4-ECB 加密，返回密文十六进制。
+//
+// 警告：ECB 相同明文块产生相同密文块，会泄露数据结构，不能用于新业务；
+// 仅为兼容既有协议保留。新数据请使用 SM4EncryptGCM 或 SM4EncryptCBC。
 func SM4EncryptECB(data, keyHex string) (string, error) {
 	key, err := parseSM4Key(keyHex)
 	if err != nil {

@@ -1,4 +1,4 @@
-//go:build cgo && !windows
+//go:build cgo && !windows && v8
 
 package djs
 
@@ -9,8 +9,8 @@ import (
 )
 
 type v8Backend struct {
-	isolate  *v8go.Isolate
-	ctx *v8go.Context
+	isolate *v8go.Isolate
+	ctx     *v8go.Context
 }
 
 func newV8() (backend, error) {
@@ -77,6 +77,18 @@ func (v *v8Backend) close() {
 		v.isolate = nil
 	}
 }
+
+// interrupt 终止当前执行；v8 Isolate 终止后不可复用，返回 true 让引擎随后关闭。
+func (v *v8Backend) interrupt() bool {
+	if v.isolate == nil {
+		return false
+	}
+	v.isolate.TerminateExecution()
+	return true
+}
+
+// clearInterrupt v8go 未暴露清除接口；被强制终止的引擎会直接关闭，无需处理。
+func (v *v8Backend) clearInterrupt() {}
 
 func toV8Value(isolate *v8go.Isolate, value any) (*v8go.Value, error) {
 	if value == nil {

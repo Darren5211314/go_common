@@ -14,9 +14,10 @@ import (
 )
 
 var (
-	errNotLoaded = errors.New("ip2region数据未加载，请先调用LoadDB")
-	searchMu   sync.RWMutex
-	searcher   *xdb.Searcher
+	// ErrNotLoaded ip2region 数据尚未加载。
+	ErrNotLoaded = errors.New("ip2region数据未加载，请先调用LoadDB")
+	searchMu     sync.RWMutex
+	searcher     *xdb.Searcher
 )
 
 func parseIP(text string) net.IP {
@@ -162,7 +163,7 @@ func query(ipText string) (string, error) {
 	cur := searcher
 	searchMu.RUnlock()
 	if cur == nil {
-		return "", errNotLoaded
+		return "", ErrNotLoaded
 	}
 	region, err := cur.Search(ipText)
 	if err != nil {
