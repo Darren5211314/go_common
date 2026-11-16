@@ -53,8 +53,8 @@
 // Move / Copy / Rename；目标父目录自动创建。
 // Ext 含点；Name(路径, 带扩展名)；Exists / DirExists；Mkdir(路径)；ExeDir()。
 // SaveText(路径, 分隔符, 覆盖, ...内容)：分隔符空则用 "----"（仅同次字段拼接）；自动建父目录；
-// 覆盖=false 追加（默认）：记录间换行且行末补 \n；true 覆盖（不自动补换行）；UTF-8。
-// 同文件并发写无内置锁。
+// 覆盖=false 追加（默认）：记录间恰好一个换行、行末有 \n；true 覆盖（不自动补换行），临时文件原子替换；UTF-8。
+// 同一进程内对同一文件的并发写入安全（按路径分片加锁）；跨进程写同一文件需调用方另行加锁。
 //
 // # 日志约定
 //
@@ -158,10 +158,11 @@
 // # HTTP 约定
 //
 // HTTP.Send / HTTP.SendContext / HTTP.NewSession / HTTP.SetProxyPool（共用默认客户端）。
-// SendOptions：Context、Data、Cookie、Headers、NoRedirect、UseProxy、Proxy、MaxRetries、Timeout、CloseMergeCookie、Fingerprint。
+// SendOptions：Context、Data、Cookie、Headers、NoRedirect、UseProxy、ProxyMode、Proxy、MaxRetries、Timeout、CloseMergeCookie、Fingerprint。
 // Context 为空用 context.Background；也可用 SendContext/Session.SendContext 传入超时或取消。
-// UseProxy=false 直连；=true 且 Proxy 非空用手动；=true 且空则粘性/池/直连。
-// Timeout/MaxRetries 未填或 <=0 用内置默认（10s / 3 次）；CloseMergeCookie 默认 false（合并）。
+// ProxyMode 显式表达代理意图：direct 强制直连；auto 有代理用代理、没有直连；required 必须有代理（拿不到返回 ErrProxyRequired）；
+// manual 使用 Proxy 指定地址（为空返回 ErrProxyAddrEmpty）。ProxyMode 为空时按旧字段推断：UseProxy=false→direct，true 且 Proxy 非空→manual，否则 auto。
+// Timeout/MaxRetries 未填或 <=0 用内置默认（10s / 3 次尝试）；MaxRetries=1 表示不重试；CloseMergeCookie 默认 false（合并）。
 // Data：nil/空串无 body；[]byte/string 原样；map[string]string 或 url.Values 为表单；
 // map[string]any、struct、slice 自动 JSON；*Form/Form 为 multipart（支持文件上传）。
 // 自动解压 br/gzip/deflate；文本响应按 Content-Type/meta 探测字符集并转为 UTF-8（GetCharset 返回原字符集）。

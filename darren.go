@@ -62,6 +62,20 @@ type SendOptions = dhttp.SendOptions
 type TLSProfile = dhttp.TLSProfile
 type TLSSpec = dhttp.TLSSpec
 
+// 代理模式（SendOptions.ProxyMode）。
+const (
+	ProxyDirect   = dhttp.ProxyDirect
+	ProxyAuto     = dhttp.ProxyAuto
+	ProxyRequired = dhttp.ProxyRequired
+	ProxyManual   = dhttp.ProxyManual
+)
+
+// HTTP 代理相关错误，可配合 errors.Is 判断。
+var (
+	ErrProxyRequired  = dhttp.ErrProxyRequired
+	ErrProxyAddrEmpty = dhttp.ErrProxyAddrEmpty
+)
+
 type DownloadOptions = dload.Options
 type DownloadResult = dload.Result
 
