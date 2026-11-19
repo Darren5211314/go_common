@@ -104,3 +104,8 @@ func (TextNS) OnlyHan(content string) string {
 func (TextNS) Random(bits int, lowerLetters, upperLetters, digit bool) string {
 	return randomChars(bits, lowerLetters, upperLetters, digit)
 }
+
+// RandomFrom 按自定义字符集生成长度为 n 的随机串；charset 空或 n<=0 返回空串。
+func (TextNS) RandomFrom(charset string, n int) string {
+	return randomFromCharset(charset, n)
+}

@@ -265,9 +265,16 @@ func randomChars(bits int, lowerLetters, upperLetters, digit bool) string {
 	if digit {
 		charset += charsetDigit
 	}
+	return randomFromCharset(charset, bits)
+}
+
+func randomFromCharset(charset string, n int) string {
+	if n <= 0 || charset == "" {
+		return ""
+	}
 	limit := big.NewInt(int64(len(charset)))
-	result := make([]byte, bits)
-	for i := 0; i < bits; i++ {
+	result := make([]byte, n)
+	for i := 0; i < n; i++ {
 		ordinal, err := rand.Int(rand.Reader, limit)
 		if err != nil {
 			return ""

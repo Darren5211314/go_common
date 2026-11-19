@@ -70,6 +70,21 @@ const (
 	ProxyManual   = dhttp.ProxyManual
 )
 
+// 加解密编码 / 填充（EncryptCBCFull 等 Full 方法使用）。
+type Fmt = dcrypto.Fmt
+type Padding = dcrypto.Padding
+
+const (
+	Hex    = dcrypto.Hex
+	Base64 = dcrypto.Base64
+	UTF8   = dcrypto.UTF8
+	Upper  = dcrypto.Upper
+
+	PKCS7 = dcrypto.PKCS7
+	Zero  = dcrypto.Zero
+	None  = dcrypto.None
+)
+
 // HTTP 代理相关错误，可配合 errors.Is 判断。
 var (
 	ErrProxyRequired  = dhttp.ErrProxyRequired

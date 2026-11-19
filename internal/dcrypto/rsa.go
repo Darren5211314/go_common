@@ -6,14 +6,14 @@ import (
 	"crypto/rsa"
 	"crypto/sha256"
 	"crypto/x509"
-	"encoding/hex"
+	"encoding/base64"
 	"encoding/pem"
 	"errors"
 	"math/big"
 	"strings"
 )
 
-// ErrRSAKey 表示 RSA 密钥 PEM 无法解析。
+// ErrRSAKey 表示 RSA 密钥无法解析。
 var ErrRSAKey = errors.New("RSA密钥无效")
 
 // RSAGenerateKeyPair 生成 PEM 格式公钥与私钥；位数小于等于 0 时使用 2048。
@@ -34,33 +34,72 @@ func RSAGenerateKeyPair(bits int) (publicKeyPEM, privateKeyPEM string, err error
 	return string(pem.EncodeToMemory(pubBlock)), string(pem.EncodeToMemory(privBlock)), nil
 }
 
-func parsePublicKey(publicKeyPEM string) (*rsa.PublicKey, error) {
-	block, _ := pem.Decode([]byte(strings.TrimSpace(publicKeyPEM)))
+// RSANormalizeKey 规范化密钥：已是 PEM 则原样；否则按裸 Base64 包 PUBLIC/PRIVATE KEY 头。
+// 覆盖 JSEncrypt setPublicKey("MIGf...") 这类输入。
+func RSANormalizeKey(key string) string {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return ""
+	}
+	if strings.Contains(key, "BEGIN ") {
+		return key
+	}
+	// 去掉空白后尝试 Base64 解码，按长度粗分公钥/私钥
+	compact := strings.Map(func(r rune) rune {
+		if r == '\n' || r == '\r' || r == ' ' || r == '\t' {
+			return -1
+		}
+		return r
+	}, key)
+	raw, err := base64.StdEncoding.DecodeString(compact)
+	if err != nil {
+		return key
+	}
+	// 优先按公钥解析
+	if _, err = x509.ParsePKIXPublicKey(raw); err == nil {
+		return string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: raw}))
+	}
+	if _, err = x509.ParsePKCS1PublicKey(raw); err == nil {
+		return string(pem.EncodeToMemory(&pem.Block{Type: "RSA PUBLIC KEY", Bytes: raw}))
+	}
+	if _, err = x509.ParsePKCS8PrivateKey(raw); err == nil {
+		return string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: raw}))
+	}
+	if _, err = x509.ParsePKCS1PrivateKey(raw); err == nil {
+		return string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: raw}))
+	}
+	// 解析失败仍包成 PUBLIC KEY，交给后续报错
+	return string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: raw}))
+}
+
+func parsePublicKey(publicKey string) (*rsa.PublicKey, error) {
+	pemText := RSANormalizeKey(publicKey)
+	block, _ := pem.Decode([]byte(pemText))
 	if block == nil {
 		return nil, ErrRSAKey
 	}
 	pubAny, err := x509.ParsePKIXPublicKey(block.Bytes)
 	if err != nil {
-		// 兼容 PKCS1 公钥
-		publicKey, err2 := x509.ParsePKCS1PublicKey(block.Bytes)
+		publicKeyPKCS1, err2 := x509.ParsePKCS1PublicKey(block.Bytes)
 		if err2 != nil {
 			return nil, err
 		}
-		return publicKey, nil
+		return publicKeyPKCS1, nil
 	}
-	publicKey, ok := pubAny.(*rsa.PublicKey)
+	publicKeyRSA, ok := pubAny.(*rsa.PublicKey)
 	if !ok {
 		return nil, ErrRSAKey
 	}
-	return publicKey, nil
+	return publicKeyRSA, nil
 }
 
-func parsePrivateKey(privateKeyPEM string) (*rsa.PrivateKey, error) {
-	block, _ := pem.Decode([]byte(strings.TrimSpace(privateKeyPEM)))
+func parsePrivateKey(privateKey string) (*rsa.PrivateKey, error) {
+	pemText := RSANormalizeKey(privateKey)
+	block, _ := pem.Decode([]byte(pemText))
 	if block == nil {
 		return nil, ErrRSAKey
 	}
-	privateKey, err := x509.ParsePKCS1PrivateKey(block.Bytes)
+	privateKeyRSA, err := x509.ParsePKCS1PrivateKey(block.Bytes)
 	if err != nil {
 		key, err2 := x509.ParsePKCS8PrivateKey(block.Bytes)
 		if err2 != nil {
@@ -72,129 +111,135 @@ func parsePrivateKey(privateKeyPEM string) (*rsa.PrivateKey, error) {
 		}
 		return rsaPrivateKey, nil
 	}
-	return privateKey, nil
+	return privateKeyRSA, nil
 }
 
-// RSAEncrypt 公钥加密（PKCS#1 v1.5），返回密文十六进制。
-// 该模式存在 Bleichenbacher 类攻击风险，仅用于兼容旧协议；新数据请用 RSAEncryptOAEP。
-func RSAEncrypt(data, publicKeyPEM string) (string, error) {
-	publicKey, err := parsePublicKey(publicKeyPEM)
-	if err != nil {
-		return "", err
-	}
-	out, err := rsa.EncryptPKCS1v15(rand.Reader, publicKey, []byte(data))
-	if err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(out), nil
+// RSAEncrypt 公钥加密（PKCS#1 v1.5），返回 Base64；密钥支持 PEM 或裸 SPKI。
+func RSAEncrypt(data, publicKey string) (string, error) {
+	return RSAEncryptFull(data, publicKey, Base64)
 }
 
-// RSADecrypt 私钥解密（PKCS#1 v1.5），密文为十六进制。
-// 仅用于兼容旧协议；新数据请用 RSADecryptOAEP。
-func RSADecrypt(data, privateKeyPEM string) (string, error) {
-	privateKey, err := parsePrivateKey(privateKeyPEM)
+// RSADecrypt 私钥解密（PKCS#1 v1.5），密文为 Base64。
+func RSADecrypt(data, privateKey string) (string, error) {
+	return RSADecryptFull(data, privateKey, Base64)
+}
+
+// RSAEncryptFull 公钥加密（PKCS#1 v1.5），可指定密文输出格式。
+func RSAEncryptFull(data, publicKey string, outFmt Fmt) (string, error) {
+	pub, err := parsePublicKey(publicKey)
 	if err != nil {
 		return "", err
 	}
-	raw, err := hex.DecodeString(strings.TrimSpace(data))
+	out, err := rsa.EncryptPKCS1v15(rand.Reader, pub, []byte(data))
 	if err != nil {
 		return "", err
 	}
-	out, err := rsa.DecryptPKCS1v15(rand.Reader, privateKey, raw)
+	return encodeByFmt(out, normalizeFmt(outFmt, Base64)), nil
+}
+
+// RSADecryptFull 私钥解密（PKCS#1 v1.5），可指定密文输入格式。
+func RSADecryptFull(data, privateKey string, inFmt Fmt) (string, error) {
+	priv, err := parsePrivateKey(privateKey)
+	if err != nil {
+		return "", err
+	}
+	raw, err := decodeByFmt(data, normalizeFmt(inFmt, Base64))
+	if err != nil {
+		return "", err
+	}
+	out, err := rsa.DecryptPKCS1v15(rand.Reader, priv, raw)
 	if err != nil {
 		return "", err
 	}
 	return string(out), nil
 }
 
-// RSAEncryptOAEP 公钥加密（SHA-256 OAEP），返回密文十六进制。
-// 相比 PKCS#1 v1.5 更安全，推荐用于新数据。
-func RSAEncryptOAEP(data, publicKeyPEM string) (string, error) {
-	publicKey, err := parsePublicKey(publicKeyPEM)
-	if err != nil {
-		return "", err
-	}
-	out, err := rsa.EncryptOAEP(sha256.New(), rand.Reader, publicKey, []byte(data), nil)
-	if err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(out), nil
+// RSAEncryptOAEP 公钥加密（SHA-256 OAEP），返回 Base64。
+func RSAEncryptOAEP(data, publicKey string) (string, error) {
+	return RSAEncryptOAEPFull(data, publicKey, Base64)
 }
 
-// RSADecryptOAEP 私钥解密（SHA-256 OAEP），密文为十六进制。
-func RSADecryptOAEP(data, privateKeyPEM string) (string, error) {
-	privateKey, err := parsePrivateKey(privateKeyPEM)
+// RSADecryptOAEP 私钥解密（SHA-256 OAEP），密文为 Base64。
+func RSADecryptOAEP(data, privateKey string) (string, error) {
+	return RSADecryptOAEPFull(data, privateKey, Base64)
+}
+
+// RSAEncryptOAEPFull 公钥加密（SHA-256 OAEP），可指定输出格式。
+func RSAEncryptOAEPFull(data, publicKey string, outFmt Fmt) (string, error) {
+	pub, err := parsePublicKey(publicKey)
 	if err != nil {
 		return "", err
 	}
-	raw, err := hex.DecodeString(strings.TrimSpace(data))
+	out, err := rsa.EncryptOAEP(sha256.New(), rand.Reader, pub, []byte(data), nil)
 	if err != nil {
 		return "", err
 	}
-	out, err := rsa.DecryptOAEP(sha256.New(), rand.Reader, privateKey, raw, nil)
+	return encodeByFmt(out, normalizeFmt(outFmt, Base64)), nil
+}
+
+// RSADecryptOAEPFull 私钥解密（SHA-256 OAEP），可指定密文输入格式。
+func RSADecryptOAEPFull(data, privateKey string, inFmt Fmt) (string, error) {
+	priv, err := parsePrivateKey(privateKey)
+	if err != nil {
+		return "", err
+	}
+	raw, err := decodeByFmt(data, normalizeFmt(inFmt, Base64))
+	if err != nil {
+		return "", err
+	}
+	out, err := rsa.DecryptOAEP(sha256.New(), rand.Reader, priv, raw, nil)
 	if err != nil {
 		return "", err
 	}
 	return string(out), nil
 }
 
-// RSAEncryptNoPadding 公钥加密（RSA_NO_PADDING，教科书式裸 RSA），返回定长密文十六进制。
-//
-// 入参 data 为十六进制明文块；长度不足模长时左侧补 0x00，超过模长返回 ErrInvalidData。
-// 该模式不做任何填充，仅用于兼容既有协议（如需要自行拼装 PKCS#1 块的场景），
-// 绝不可直接用于加密业务数据：相同明文永远得到相同密文，且存在伪造风险。
-// 解密结果需由调用方自行去除填充。
-func RSAEncryptNoPadding(data, publicKeyPEM string) (string, error) {
-	publicKey, err := parsePublicKey(publicKeyPEM)
+// RSAEncryptNoPadding 裸 RSA 加密：data 为 hex 明文块，返回 hex 定长密文。
+func RSAEncryptNoPadding(data, publicKey string) (string, error) {
+	pub, err := parsePublicKey(publicKey)
 	if err != nil {
 		return "", err
 	}
-	raw, err := hex.DecodeString(strings.TrimSpace(data))
+	raw, err := decodeByFmt(data, Hex)
 	if err != nil {
 		return "", err
 	}
-	keyLen := (publicKey.N.BitLen() + 7) / 8
+	keyLen := (pub.N.BitLen() + 7) / 8
 	if len(raw) > keyLen {
 		return "", ErrInvalidData
 	}
 	padded := make([]byte, keyLen)
 	copy(padded[keyLen-len(raw):], raw)
-
 	message := new(big.Int).SetBytes(padded)
-	if message.Cmp(publicKey.N) >= 0 {
+	if message.Cmp(pub.N) >= 0 {
 		return "", ErrInvalidData
 	}
-	cipherInt := new(big.Int).Exp(message, big.NewInt(int64(publicKey.E)), publicKey.N)
-	return hex.EncodeToString(leftPadBytes(cipherInt.Bytes(), keyLen)), nil
+	cipherInt := new(big.Int).Exp(message, big.NewInt(int64(pub.E)), pub.N)
+	return encodeByFmt(leftPadBytes(cipherInt.Bytes(), keyLen), Hex), nil
 }
 
-// RSADecryptNoPadding 私钥解密（RSA_NO_PADDING），返回定长十六进制明文块。
-//
-// 入参 data 为定长密文十六进制（长度须等于模长）；返回同样定长的十六进制明文块，
-// 前导 0x00 与自定义填充均原样保留，由调用方自行解析。
-// 仅用于兼容既有协议。
-func RSADecryptNoPadding(data, privateKeyPEM string) (string, error) {
-	privateKey, err := parsePrivateKey(privateKeyPEM)
+// RSADecryptNoPadding 裸 RSA 解密：hex 定长密文 → hex 定长明文块。
+func RSADecryptNoPadding(data, privateKey string) (string, error) {
+	priv, err := parsePrivateKey(privateKey)
 	if err != nil {
 		return "", err
 	}
-	raw, err := hex.DecodeString(strings.TrimSpace(data))
+	raw, err := decodeByFmt(data, Hex)
 	if err != nil {
 		return "", err
 	}
-	keyLen := (privateKey.N.BitLen() + 7) / 8
+	keyLen := (priv.N.BitLen() + 7) / 8
 	if len(raw) != keyLen {
 		return "", ErrCiphertext
 	}
 	cipherInt := new(big.Int).SetBytes(raw)
-	if cipherInt.Cmp(privateKey.N) >= 0 {
+	if cipherInt.Cmp(priv.N) >= 0 {
 		return "", ErrCiphertext
 	}
-	message := new(big.Int).Exp(cipherInt, privateKey.D, privateKey.N)
-	return hex.EncodeToString(leftPadBytes(message.Bytes(), keyLen)), nil
+	message := new(big.Int).Exp(cipherInt, priv.D, priv.N)
+	return encodeByFmt(leftPadBytes(message.Bytes(), keyLen), Hex), nil
 }
 
-// leftPadBytes 将 bytes 左侧补 0x00 到指定长度；超长时原样返回。
 func leftPadBytes(data []byte, size int) []byte {
 	if len(data) >= size {
 		return data
@@ -204,30 +249,40 @@ func leftPadBytes(data []byte, size int) []byte {
 	return padded
 }
 
-// RSASign 私钥签名（SHA256 + PKCS1v15），返回签名十六进制。
-func RSASign(data, privateKeyPEM string) (string, error) {
-	privateKey, err := parsePrivateKey(privateKeyPEM)
-	if err != nil {
-		return "", err
-	}
-	sum := sha256.Sum256([]byte(data))
-	signature, err := rsa.SignPKCS1v15(rand.Reader, privateKey, crypto.SHA256, sum[:])
-	if err != nil {
-		return "", err
-	}
-	return hex.EncodeToString(signature), nil
+// RSASign 私钥签名（SHA256 + PKCS1v15），返回 Base64。
+func RSASign(data, privateKey string) (string, error) {
+	return RSASignFull(data, privateKey, Base64)
 }
 
-// RSAVerify 公钥验签（SHA256 + PKCS1v15）。
-func RSAVerify(data, signatureHex, publicKeyPEM string) error {
-	publicKey, err := parsePublicKey(publicKeyPEM)
+// RSAVerify 公钥验签；签名默认 Base64。
+func RSAVerify(data, signature, publicKey string) error {
+	return RSAVerifyFull(data, signature, publicKey, Base64)
+}
+
+// RSASignFull 私钥签名，可指定签名输出格式。
+func RSASignFull(data, privateKey string, outFmt Fmt) (string, error) {
+	priv, err := parsePrivateKey(privateKey)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256([]byte(data))
+	signature, err := rsa.SignPKCS1v15(rand.Reader, priv, crypto.SHA256, sum[:])
+	if err != nil {
+		return "", err
+	}
+	return encodeByFmt(signature, normalizeFmt(outFmt, Base64)), nil
+}
+
+// RSAVerifyFull 公钥验签，可指定签名输入格式。
+func RSAVerifyFull(data, signature, publicKey string, sigFmt Fmt) error {
+	pub, err := parsePublicKey(publicKey)
 	if err != nil {
 		return err
 	}
-	signature, err := hex.DecodeString(strings.TrimSpace(signatureHex))
+	sig, err := decodeByFmt(signature, normalizeFmt(sigFmt, Base64))
 	if err != nil {
 		return err
 	}
 	sum := sha256.Sum256([]byte(data))
-	return rsa.VerifyPKCS1v15(publicKey, crypto.SHA256, sum[:], signature)
+	return rsa.VerifyPKCS1v15(pub, crypto.SHA256, sum[:], sig)
 }

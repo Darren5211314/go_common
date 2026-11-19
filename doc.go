@@ -70,27 +70,26 @@
 //
 // # 加解密约定
 //
-// 命名空间：AES、DES、DES3、SM4、SM2、RC4、Hash、HMAC、CRC、RSA、JSON、QR、IP、Proxy、Thread、HTTP、TLS、Download、JS、Sync、Codec。
-// 模式写进方法名，例如 AES.EncryptCBC / EncryptECB / EncryptGCM。
-// 密钥、IV/nonce、data、摘要、HMAC 均为十六进制字符串；明文为普通 string。
-// CBC/ECB 使用 PKCS7；GCM 返回「data||tag」hex，nonce 单独参数传入。
-// 警告：ECB 会泄露明文结构，仅为兼容既有协议保留，新数据请用 CBC/GCM。
-// RSA：Encrypt/Decrypt 为 PKCS#1 v1.5（仅为兼容旧协议）；新数据请用 EncryptOAEP/DecryptOAEP（SHA-256）。
-// EncryptNoPadding/DecryptNoPadding 为 RSA_NO_PADDING（教科书式裸 RSA）：
-// 入参与返回值都是定长十六进制块（长度 = 模长），不做任何填充，解密后前导 0x00 原样保留，
-// 仅用于自拼装 PKCS#1 块或对接既有协议，绝不可直接加密业务数据。
-// 国密：Hash.SM3；SM4 固定 128-bit 密钥，支持 CBC/ECB/GCM（依赖 emmansun/gmsm）。
-// SM2：GenerateKeyPair 公钥 65 字节（04 开头）、私钥 32 字节，均为十六进制；
-// Encrypt/Decrypt 为 C1C3C2（国密标准），EncryptC1C2C3/DecryptC1C2C3 兼容旧系统；
-// Sign/Verify 为 SM3 + SM2（默认 UID），签名为 ASN.1 DER 的十六进制。
-// RC4：Encrypt/Decrypt 为同一运算，key 与密文均为十六进制；RC4 已不安全，仅供逆向复现旧协议。
-// Hash/CRC 只返回值；加解密、HMAC、RSA、SM2、RC4、JSON.Set*、QR、IP、Proxy、Thread.Post、HTTP.Send 等返回 (结果, error)。
+// 命名空间：AES、DES、DES3、SM4、SM2、RC4、Hash、HMAC、CRC、RSA。
+// 模式写进方法名：EncryptCBC / EncryptECB / EncryptGCM；完整参数版为 *Full。
 //
+// 编码常量：darren.Hex / Base64 / UTF8 / Upper；填充：PKCS7 / Zero / None。
+// 对称短方法默认（对齐 CryptoJS）：密钥/IV=UTF8，密文=Base64，填充=PKCS7。
+// 例：darren.AES.EncryptCBC(明文, key, iv)；需要 hex 时用 EncryptCBCFull(..., Hex, Hex, Hex, PKCS7)。
+// GCM 返回「密文||tag」；nonce 单独传。ECB 不安全，仅兼容旧协议。
+//
+// RSA 短方法默认密文/签名=Base64；密钥支持 PEM 或裸 SPKI/PKCS8 Base64（JSEncrypt）。
+// Encrypt/Decrypt=PKCS#1 v1.5；新数据用 EncryptOAEP/DecryptOAEP。
+// EncryptNoPadding/DecryptNoPadding 仍为定长 hex 块（模长），仅兼容旧协议。
+//
+// Hash 默认小写 hex；另有 *Upper / *Base64。HMAC 默认 UTF-8 密钥、小写 hex 输出；*Full 可改。
+// 国密：Hash.SM3；SM4 同对称约定；SM2 密钥/密文/签名仍为 hex（国密工具链习惯）。
+// RC4 默认 UTF-8 密钥、Base64 密文；已不安全，仅供逆向。
+// Text.RandomFrom(字符集, n) 按自定义字符集取随机串。
+//
+//	密文, _ := darren.AES.EncryptCBC("hello", "0123456789abcdef", "0102030405060708")
 //	摘要 := darren.Hash.MD5("abc")
 //	本机 := darren.IP.Local()
-//	代理池 := darren.Proxy.Create()
-//	线程池 := darren.Thread.Create(32)
-//	引擎, _ := darren.JS.Create("goja")
 //
 // # JS 约定
 //

@@ -51,13 +51,14 @@ func main() {
 - 字符串按 UTF-8 字符处理，不按字节切。
 - `Find`、`Mid` 的位置从 **1** 起算；找不到返回 `0` / 空串。
 - `Random(位数, 小写字母, 大写字母, 数字)`：三者都为 `false` 时默认小写字母 + 数字。
+- `RandomFrom(字符集, n)`：按自定义字符集生成；字符集空或 `n<=0` 返回空串。
 - `Text` 找不到内容或空输入时返回空字符串，不返回 `error`。加解密、HMAC、RSA 返回 `(结果, error)`；Hash/CRC 只返回值。
 - `Now(取十位)`：`true`=秒（约 10 位），`false`=毫秒（约 13 位）。
 - 时间输出格式只用通配符：`yyyy-mm-dd hh:mm:ss`。
 - `FormatUnix` 自动识别 10/13 位；`ParseUnix(文本, 取十位)` / `Format(文本, 目标格式)` **自动识别输入**，不必传原格式；空文本格式化=现行时间。
 - `Sleep(毫秒)`：阻塞当前协程；`<=0` 立即返回。
 - **File**：`Size(路径, 单位)`（B/KB/MB/GB/TB，1024 进制）；`Delete` / `Trash`（Windows + Linux Trash）；`Move` / `Copy` / `Rename`；`Ext`（含点）；`Exists` / `DirExists`；`Mkdir(路径)`；`ExeDir()`；`Name(路径, 带扩展名)`；`SaveText(路径, 分隔符, 覆盖, ...内容)`（空分隔符默认 `----`，仅同次字段拼接；自动建父目录；`覆盖=false` 追加且记录间换行/行末补 `\n`，`true` 覆盖；同文件并发写需自行加锁）。
-- **加解密**：模式写进方法名（`EncryptCBC` / `EncryptECB` / `EncryptGCM`）；密钥、IV/nonce、data、摘要均为十六进制字符串；CBC/ECB 用 PKCS7；GCM 返回「data||tag」hex，nonce 单独传。国密：`Hash.SM3`、`SM4`（128-bit 密钥，CBC/ECB/GCM）；依赖 `github.com/emmansun/gmsm`。
+- **加解密**：模式写进方法名（`EncryptCBC` / `EncryptECB` / `EncryptGCM`）；短方法默认密钥/IV=`UTF8`、密文=`Base64`、填充=`PKCS7`（对齐 CryptoJS）；`*Full` 可指定 `Hex`/`Base64`/`UTF8`/`Upper` 与 `PKCS7`/`Zero`/`None`。RSA 默认 Base64，密钥支持 PEM 或裸 SPKI；`NormalizeKey` 可单独规范化。Hash 默认小写 hex，另有 `*Upper`/`*Base64`。HMAC 默认 UTF-8 密钥。国密：`Hash.SM3`、`SM4`、`SM2`（SM2 仍为 hex）。依赖 `github.com/emmansun/gmsm`。
 - **JSON**：路径用点号，数组下标为数字段（`data.user.name`、`data.tags.0`）。取值找不到返回空/`0`/`false`；`SetString`/`SetInt`/… 返回新字符串并自动创建中间节点；`Compact` / `Pretty` 非法返回空串。
 - **QR**：`Generate` 返回 PNG Base64；`GenerateFile` 写 PNG；`ParseFile` / `ParseBase64` 读回文本。边长 `<=0` 默认 256；纠错固定 Medium。依赖 `skip2/go-qrcode`、`makiuchi-d/gozxing`。
 - **IP**：`Random` / `Valid` / `Version` / `IsPrivate` / `IsLoopback` / `Local`（网卡局域网）/ `Public(接口) (string, error)`（按编号单源；1=3322 2=gdt 3=qq-checktime 4=pconline 5=ipinfo 6=icanhazip-v4 7=126 8=httpbin 9=ip-api 10=ipip 11=qq-ip2city 12=icanhazip 13=api64-ipify）；地区查询 `LoadDefaultDB()`（`data/ip2region_v4.xdb`）或 `LoadDB(路径)`，再 `Query(ip)`。依赖 `lionsoul2014/ip2region`。
@@ -108,7 +109,7 @@ Windows / Linux 专有 API 用 `xxx_windows.go`、`xxx_linux.go` 拆分；文本
 ## 在其他项目中引用
 
 ```
-go get gitee.com/darren8/go-private-modules@v0.2.7
+go get gitee.com/darren8/go-private-modules@v0.2.11
 ```
 
 ```go

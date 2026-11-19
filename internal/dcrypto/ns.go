@@ -1,261 +1,240 @@
 package dcrypto
 
-// AESNS AES 加解密命名空间（密钥/IV 均为十六进制字符串，明文为普通文本）。
+// AESNS AES 加解密命名空间。
+// 短方法默认：密钥/IV=UTF8，密文=Base64，填充=PKCS7（对齐 CryptoJS）。
 type AESNS struct{}
 
-// EncryptCBC AES-CBC 加密（PKCS7），返回密文十六进制。
-func (AESNS) EncryptCBC(data, keyHex, IVhex string) (string, error) {
-	return AESEncryptCBC(data, keyHex, IVhex)
+func (AESNS) EncryptCBC(data, key, iv string) (string, error) {
+	return AESEncryptCBC(data, key, iv)
 }
-
-// DecryptCBC AES-CBC 解密，密文为十六进制。
-func (AESNS) DecryptCBC(data, keyHex, IVhex string) (string, error) {
-	return AESDecryptCBC(data, keyHex, IVhex)
+func (AESNS) DecryptCBC(data, key, iv string) (string, error) {
+	return AESDecryptCBC(data, key, iv)
 }
-
-// EncryptECB AES-ECB 加密（PKCS7），返回密文十六进制。
-// 警告：ECB 不安全，仅用于兼容旧协议。
-func (AESNS) EncryptECB(data, keyHex string) (string, error) {
-	return AESEncryptECB(data, keyHex)
+func (AESNS) EncryptCBCFull(data, key, iv string, keyFmt, ivFmt, outFmt Fmt, pad Padding) (string, error) {
+	return AESEncryptCBCFull(data, key, iv, keyFmt, ivFmt, outFmt, pad)
 }
-
-// DecryptECB AES-ECB 解密，密文为十六进制。
-func (AESNS) DecryptECB(data, keyHex string) (string, error) {
-	return AESDecryptECB(data, keyHex)
+func (AESNS) DecryptCBCFull(data, key, iv string, inFmt, keyFmt, ivFmt Fmt, pad Padding) (string, error) {
+	return AESDecryptCBCFull(data, key, iv, inFmt, keyFmt, ivFmt, pad)
 }
-
-// EncryptGCM AES-GCM 加密，返回「密文||tag」十六进制；nonce 另行传入。
-func (AESNS) EncryptGCM(data, keyHex, NonceHex string) (string, error) {
-	return AESEncryptGCM(data, keyHex, NonceHex)
+func (AESNS) EncryptECB(data, key string) (string, error) { return AESEncryptECB(data, key) }
+func (AESNS) DecryptECB(data, key string) (string, error) { return AESDecryptECB(data, key) }
+func (AESNS) EncryptECBFull(data, key string, keyFmt, outFmt Fmt, pad Padding) (string, error) {
+	return AESEncryptECBFull(data, key, keyFmt, outFmt, pad)
 }
-
-// DecryptGCM AES-GCM 解密，入参为「密文||tag」十六进制。
-func (AESNS) DecryptGCM(data, keyHex, NonceHex string) (string, error) {
-	return AESDecryptGCM(data, keyHex, NonceHex)
+func (AESNS) DecryptECBFull(data, key string, inFmt, keyFmt Fmt, pad Padding) (string, error) {
+	return AESDecryptECBFull(data, key, inFmt, keyFmt, pad)
+}
+func (AESNS) EncryptGCM(data, key, nonce string) (string, error) {
+	return AESEncryptGCM(data, key, nonce)
+}
+func (AESNS) DecryptGCM(data, key, nonce string) (string, error) {
+	return AESDecryptGCM(data, key, nonce)
+}
+func (AESNS) EncryptGCMFull(data, key, nonce string, keyFmt, nonceFmt, outFmt Fmt) (string, error) {
+	return AESEncryptGCMFull(data, key, nonce, keyFmt, nonceFmt, outFmt)
+}
+func (AESNS) DecryptGCMFull(data, key, nonce string, inFmt, keyFmt, nonceFmt Fmt) (string, error) {
+	return AESDecryptGCMFull(data, key, nonce, inFmt, keyFmt, nonceFmt)
 }
 
 // DESNS DES 加解密命名空间。
 type DESNS struct{}
 
-// EncryptCBC DES-CBC 加密（PKCS7），返回密文十六进制。
-func (DESNS) EncryptCBC(data, keyHex, IVhex string) (string, error) {
-	return DESEncryptCBC(data, keyHex, IVhex)
+func (DESNS) EncryptCBC(data, key, iv string) (string, error) { return DESEncryptCBC(data, key, iv) }
+func (DESNS) DecryptCBC(data, key, iv string) (string, error) { return DESDecryptCBC(data, key, iv) }
+func (DESNS) EncryptCBCFull(data, key, iv string, keyFmt, ivFmt, outFmt Fmt, pad Padding) (string, error) {
+	return DESEncryptCBCFull(data, key, iv, keyFmt, ivFmt, outFmt, pad)
 }
-
-// DecryptCBC DES-CBC 解密，密文为十六进制。
-func (DESNS) DecryptCBC(data, keyHex, IVhex string) (string, error) {
-	return DESDecryptCBC(data, keyHex, IVhex)
+func (DESNS) DecryptCBCFull(data, key, iv string, inFmt, keyFmt, ivFmt Fmt, pad Padding) (string, error) {
+	return DESDecryptCBCFull(data, key, iv, inFmt, keyFmt, ivFmt, pad)
 }
-
-// EncryptECB DES-ECB 加密（PKCS7），返回密文十六进制。
-func (DESNS) EncryptECB(data, keyHex string) (string, error) {
-	return DESEncryptECB(data, keyHex)
+func (DESNS) EncryptECB(data, key string) (string, error) { return DESEncryptECB(data, key) }
+func (DESNS) DecryptECB(data, key string) (string, error) { return DESDecryptECB(data, key) }
+func (DESNS) EncryptECBFull(data, key string, keyFmt, outFmt Fmt, pad Padding) (string, error) {
+	return DESEncryptECBFull(data, key, keyFmt, outFmt, pad)
 }
-
-// DecryptECB DES-ECB 解密，密文为十六进制。
-func (DESNS) DecryptECB(data, keyHex string) (string, error) {
-	return DESDecryptECB(data, keyHex)
+func (DESNS) DecryptECBFull(data, key string, inFmt, keyFmt Fmt, pad Padding) (string, error) {
+	return DESDecryptECBFull(data, key, inFmt, keyFmt, pad)
 }
 
 // DES3NS 3DES 加解密命名空间。
 type DES3NS struct{}
 
-// EncryptCBC 3DES-CBC 加密（PKCS7），返回密文十六进制。
-func (DES3NS) EncryptCBC(data, keyHex, IVhex string) (string, error) {
-	return DES3EncryptCBC(data, keyHex, IVhex)
+func (DES3NS) EncryptCBC(data, key, iv string) (string, error) {
+	return DES3EncryptCBC(data, key, iv)
+}
+func (DES3NS) DecryptCBC(data, key, iv string) (string, error) {
+	return DES3DecryptCBC(data, key, iv)
+}
+func (DES3NS) EncryptCBCFull(data, key, iv string, keyFmt, ivFmt, outFmt Fmt, pad Padding) (string, error) {
+	return DES3EncryptCBCFull(data, key, iv, keyFmt, ivFmt, outFmt, pad)
+}
+func (DES3NS) DecryptCBCFull(data, key, iv string, inFmt, keyFmt, ivFmt Fmt, pad Padding) (string, error) {
+	return DES3DecryptCBCFull(data, key, iv, inFmt, keyFmt, ivFmt, pad)
+}
+func (DES3NS) EncryptECB(data, key string) (string, error) { return DES3EncryptECB(data, key) }
+func (DES3NS) DecryptECB(data, key string) (string, error) { return DES3DecryptECB(data, key) }
+func (DES3NS) EncryptECBFull(data, key string, keyFmt, outFmt Fmt, pad Padding) (string, error) {
+	return DES3EncryptECBFull(data, key, keyFmt, outFmt, pad)
+}
+func (DES3NS) DecryptECBFull(data, key string, inFmt, keyFmt Fmt, pad Padding) (string, error) {
+	return DES3DecryptECBFull(data, key, inFmt, keyFmt, pad)
 }
 
-// DecryptCBC 3DES-CBC 解密，密文为十六进制。
-func (DES3NS) DecryptCBC(data, keyHex, IVhex string) (string, error) {
-	return DES3DecryptCBC(data, keyHex, IVhex)
-}
-
-// EncryptECB 3DES-ECB 加密（PKCS7），返回密文十六进制。
-func (DES3NS) EncryptECB(data, keyHex string) (string, error) {
-	return DES3EncryptECB(data, keyHex)
-}
-
-// DecryptECB 3DES-ECB 解密，密文为十六进制。
-func (DES3NS) DecryptECB(data, keyHex string) (string, error) {
-	return DES3DecryptECB(data, keyHex)
-}
-
-// HashNS 摘要算法命名空间（入参为普通文本，返回小写十六进制）。
+// HashNS 摘要算法命名空间（默认小写 hex）。
 type HashNS struct{}
 
-// MD5 计算 MD5 摘要。
-func (HashNS) MD5(data string) string { return MD5(data) }
+func (HashNS) MD5(data string) string        { return MD5(data) }
+func (HashNS) MD5Upper(data string) string   { return MD5Upper(data) }
+func (HashNS) MD5Base64(data string) string  { return MD5Base64(data) }
+func (HashNS) SHA1(data string) string       { return SHA1(data) }
+func (HashNS) SHA1Upper(data string) string  { return SHA1Upper(data) }
+func (HashNS) SHA1Base64(data string) string { return SHA1Base64(data) }
+func (HashNS) SHA256(data string) string     { return SHA256(data) }
+func (HashNS) SHA256Upper(data string) string {
+	return SHA256Upper(data)
+}
+func (HashNS) SHA256Base64(data string) string { return SHA256Base64(data) }
+func (HashNS) SHA512(data string) string       { return SHA512(data) }
+func (HashNS) SHA512Upper(data string) string  { return SHA512Upper(data) }
+func (HashNS) SHA512Base64(data string) string { return SHA512Base64(data) }
+func (HashNS) SM3(data string) string          { return SM3(data) }
+func (HashNS) SM3Upper(data string) string     { return SM3Upper(data) }
+func (HashNS) SM3Base64(data string) string    { return SM3Base64(data) }
 
-// SHA1 计算 SHA1 摘要。
-func (HashNS) SHA1(data string) string { return SHA1(data) }
-
-// SHA256 计算 SHA256 摘要。
-func (HashNS) SHA256(data string) string { return SHA256(data) }
-
-// SHA512 计算 SHA512 摘要。
-func (HashNS) SHA512(data string) string { return SHA512(data) }
-
-// SM3 计算国密 SM3 摘要。
-func (HashNS) SM3(data string) string { return SM3(data) }
-
-// HMACNS HMAC 命名空间（返回小写十六进制）。
+// HMACNS HMAC 命名空间（默认 UTF-8 密钥，小写 hex 输出）。
 type HMACNS struct{}
 
-// SHA1 以 key 计算 HMAC-SHA1。
-func (HMACNS) SHA1(data, key string) (string, error) {
-	return HMACSHA1(data, key)
+func (HMACNS) SHA1(data, key string) (string, error)   { return HMACSHA1(data, key) }
+func (HMACNS) SHA256(data, key string) (string, error) { return HMACSHA256(data, key) }
+func (HMACNS) SHA512(data, key string) (string, error) { return HMACSHA512(data, key) }
+func (HMACNS) SHA1Full(data, key string, keyFmt, outFmt Fmt) (string, error) {
+	return HMACSHA1Full(data, key, keyFmt, outFmt)
 }
-
-// SHA256 以 key 计算 HMAC-SHA256。
-func (HMACNS) SHA256(data, key string) (string, error) {
-	return HMACSHA256(data, key)
+func (HMACNS) SHA256Full(data, key string, keyFmt, outFmt Fmt) (string, error) {
+	return HMACSHA256Full(data, key, keyFmt, outFmt)
 }
-
-// SHA512 以 key 计算 HMAC-SHA512。
-func (HMACNS) SHA512(data, key string) (string, error) {
-	return HMACSHA512(data, key)
+func (HMACNS) SHA512Full(data, key string, keyFmt, outFmt Fmt) (string, error) {
+	return HMACSHA512Full(data, key, keyFmt, outFmt)
 }
 
 // CRCNS CRC 校验命名空间。
 type CRCNS struct{}
 
-// CRC32 计算 CRC32（IEEE）校验值。
 func (CRCNS) CRC32(data string) uint32 { return crc32Of(data) }
-
-// CRC64 计算 CRC64（ISO）校验值。
 func (CRCNS) CRC64(data string) uint64 { return crc64Of(data) }
 
-// RSANS RSA 加解密与签名命名空间（密钥为 PEM 文本，密文/签名为十六进制）。
+// RSANS RSA 命名空间（默认密文/签名 Base64；密钥支持 PEM 或裸 SPKI/PKCS8 Base64）。
 type RSANS struct{}
 
-// GenerateKeyPair 生成 PEM 公钥与私钥；bits<=0 时使用 2048。
 func (RSANS) GenerateKeyPair(bits int) (publicKeyPEM, privateKeyPEM string, err error) {
 	return RSAGenerateKeyPair(bits)
 }
-
-// Encrypt 公钥加密（PKCS#1 v1.5），返回密文十六进制；仅为兼容旧协议。
-func (RSANS) Encrypt(data, publicKeyPEM string) (string, error) {
-	return RSAEncrypt(data, publicKeyPEM)
+func (RSANS) NormalizeKey(key string) string { return RSANormalizeKey(key) }
+func (RSANS) Encrypt(data, publicKey string) (string, error) {
+	return RSAEncrypt(data, publicKey)
+}
+func (RSANS) Decrypt(data, privateKey string) (string, error) {
+	return RSADecrypt(data, privateKey)
+}
+func (RSANS) EncryptFull(data, publicKey string, outFmt Fmt) (string, error) {
+	return RSAEncryptFull(data, publicKey, outFmt)
+}
+func (RSANS) DecryptFull(data, privateKey string, inFmt Fmt) (string, error) {
+	return RSADecryptFull(data, privateKey, inFmt)
+}
+func (RSANS) EncryptOAEP(data, publicKey string) (string, error) {
+	return RSAEncryptOAEP(data, publicKey)
+}
+func (RSANS) DecryptOAEP(data, privateKey string) (string, error) {
+	return RSADecryptOAEP(data, privateKey)
+}
+func (RSANS) EncryptOAEPFull(data, publicKey string, outFmt Fmt) (string, error) {
+	return RSAEncryptOAEPFull(data, publicKey, outFmt)
+}
+func (RSANS) DecryptOAEPFull(data, privateKey string, inFmt Fmt) (string, error) {
+	return RSADecryptOAEPFull(data, privateKey, inFmt)
+}
+func (RSANS) EncryptNoPadding(data, publicKey string) (string, error) {
+	return RSAEncryptNoPadding(data, publicKey)
+}
+func (RSANS) DecryptNoPadding(data, privateKey string) (string, error) {
+	return RSADecryptNoPadding(data, privateKey)
+}
+func (RSANS) Sign(data, privateKey string) (string, error) { return RSASign(data, privateKey) }
+func (RSANS) Verify(data, signature, publicKey string) error {
+	return RSAVerify(data, signature, publicKey)
+}
+func (RSANS) SignFull(data, privateKey string, outFmt Fmt) (string, error) {
+	return RSASignFull(data, privateKey, outFmt)
+}
+func (RSANS) VerifyFull(data, signature, publicKey string, sigFmt Fmt) error {
+	return RSAVerifyFull(data, signature, publicKey, sigFmt)
 }
 
-// Decrypt 私钥解密（PKCS#1 v1.5），密文为十六进制。
-func (RSANS) Decrypt(data, privateKeyPEM string) (string, error) {
-	return RSADecrypt(data, privateKeyPEM)
-}
-
-// EncryptOAEP 公钥加密（SHA-256 OAEP），返回密文十六进制；推荐用于新数据。
-func (RSANS) EncryptOAEP(data, publicKeyPEM string) (string, error) {
-	return RSAEncryptOAEP(data, publicKeyPEM)
-}
-
-// DecryptOAEP 私钥解密（SHA-256 OAEP），密文为十六进制。
-func (RSANS) DecryptOAEP(data, privateKeyPEM string) (string, error) {
-	return RSADecryptOAEP(data, privateKeyPEM)
-}
-
-// EncryptNoPadding 公钥加密（RSA_NO_PADDING 裸 RSA），data 为十六进制明文块。
-// 长度不足模长时左侧补 0x00；仅用于兼容既有协议，不可用于业务数据加密。
-func (RSANS) EncryptNoPadding(data, publicKeyPEM string) (string, error) {
-	return RSAEncryptNoPadding(data, publicKeyPEM)
-}
-
-// DecryptNoPadding 私钥解密（RSA_NO_PADDING），返回定长十六进制明文块。
-func (RSANS) DecryptNoPadding(data, privateKeyPEM string) (string, error) {
-	return RSADecryptNoPadding(data, privateKeyPEM)
-}
-
-// Sign 私钥签名（SHA256 + PKCS1v15），返回签名十六进制。
-func (RSANS) Sign(data, privateKeyPEM string) (string, error) {
-	return RSASign(data, privateKeyPEM)
-}
-
-// Verify 公钥验签（SHA256 + PKCS1v15）；签名不匹配返回 error。
-func (RSANS) Verify(data, signatureHex, publicKeyPEM string) error {
-	return RSAVerify(data, signatureHex, publicKeyPEM)
-}
-
-// SM4NS 国密 SM4 加解密命名空间（密钥/IV 均为十六进制字符串）。
+// SM4NS 国密 SM4 命名空间。
 type SM4NS struct{}
 
-// EncryptCBC SM4-CBC 加密（PKCS7），返回密文十六进制。
-func (SM4NS) EncryptCBC(data, keyHex, IVhex string) (string, error) {
-	return SM4EncryptCBC(data, keyHex, IVhex)
+func (SM4NS) EncryptCBC(data, key, iv string) (string, error) { return SM4EncryptCBC(data, key, iv) }
+func (SM4NS) DecryptCBC(data, key, iv string) (string, error) { return SM4DecryptCBC(data, key, iv) }
+func (SM4NS) EncryptCBCFull(data, key, iv string, keyFmt, ivFmt, outFmt Fmt, pad Padding) (string, error) {
+	return SM4EncryptCBCFull(data, key, iv, keyFmt, ivFmt, outFmt, pad)
+}
+func (SM4NS) DecryptCBCFull(data, key, iv string, inFmt, keyFmt, ivFmt Fmt, pad Padding) (string, error) {
+	return SM4DecryptCBCFull(data, key, iv, inFmt, keyFmt, ivFmt, pad)
+}
+func (SM4NS) EncryptECB(data, key string) (string, error) { return SM4EncryptECB(data, key) }
+func (SM4NS) DecryptECB(data, key string) (string, error) { return SM4DecryptECB(data, key) }
+func (SM4NS) EncryptECBFull(data, key string, keyFmt, outFmt Fmt, pad Padding) (string, error) {
+	return SM4EncryptECBFull(data, key, keyFmt, outFmt, pad)
+}
+func (SM4NS) DecryptECBFull(data, key string, inFmt, keyFmt Fmt, pad Padding) (string, error) {
+	return SM4DecryptECBFull(data, key, inFmt, keyFmt, pad)
+}
+func (SM4NS) EncryptGCM(data, key, nonce string) (string, error) {
+	return SM4EncryptGCM(data, key, nonce)
+}
+func (SM4NS) DecryptGCM(data, key, nonce string) (string, error) {
+	return SM4DecryptGCM(data, key, nonce)
+}
+func (SM4NS) EncryptGCMFull(data, key, nonce string, keyFmt, nonceFmt, outFmt Fmt) (string, error) {
+	return SM4EncryptGCMFull(data, key, nonce, keyFmt, nonceFmt, outFmt)
+}
+func (SM4NS) DecryptGCMFull(data, key, nonce string, inFmt, keyFmt, nonceFmt Fmt) (string, error) {
+	return SM4DecryptGCMFull(data, key, nonce, inFmt, keyFmt, nonceFmt)
 }
 
-// DecryptCBC SM4-CBC 解密，密文为十六进制。
-func (SM4NS) DecryptCBC(data, keyHex, IVhex string) (string, error) {
-	return SM4DecryptCBC(data, keyHex, IVhex)
-}
-
-// EncryptECB SM4-ECB 加密（PKCS7），返回密文十六进制。
-// 警告：ECB 不安全，仅用于兼容旧协议。
-func (SM4NS) EncryptECB(data, keyHex string) (string, error) {
-	return SM4EncryptECB(data, keyHex)
-}
-
-// DecryptECB SM4-ECB 解密，密文为十六进制。
-func (SM4NS) DecryptECB(data, keyHex string) (string, error) {
-	return SM4DecryptECB(data, keyHex)
-}
-
-// EncryptGCM SM4-GCM 加密，返回「密文||tag」十六进制；nonce 另行传入。
-func (SM4NS) EncryptGCM(data, keyHex, NonceHex string) (string, error) {
-	return SM4EncryptGCM(data, keyHex, NonceHex)
-}
-
-// DecryptGCM SM4-GCM 解密，入参为「密文||tag」十六进制。
-func (SM4NS) DecryptGCM(data, keyHex, NonceHex string) (string, error) {
-	return SM4DecryptGCM(data, keyHex, NonceHex)
-}
-
-// SM2NS 国密 SM2 加解密与签名命名空间（密钥、密文、签名均为十六进制）。
+// SM2NS 国密 SM2（密钥/密文/签名仍为十六进制，与国密工具链一致）。
 type SM2NS struct{}
 
-// GenerateKeyPair 生成 SM2 密钥对：公钥 65 字节（04 开头），私钥 32 字节。
 func (SM2NS) GenerateKeyPair() (publicKeyHex, privateKeyHex string, err error) {
 	return SM2GenerateKeyPair()
 }
-
-// Encrypt 公钥加密（C1C3C2 顺序，国密标准），返回密文十六进制。
 func (SM2NS) Encrypt(data, publicKeyHex string) (string, error) {
 	return SM2Encrypt(data, publicKeyHex)
 }
-
-// Decrypt 私钥解密（C1C3C2 顺序），密文为十六进制。
 func (SM2NS) Decrypt(data, privateKeyHex string) (string, error) {
 	return SM2Decrypt(data, privateKeyHex)
 }
-
-// EncryptC1C2C3 公钥加密（旧版 C1C2C3 顺序），返回密文十六进制。
 func (SM2NS) EncryptC1C2C3(data, publicKeyHex string) (string, error) {
 	return SM2EncryptC1C2C3(data, publicKeyHex)
 }
-
-// DecryptC1C2C3 私钥解密（旧版 C1C2C3 顺序），密文为十六进制。
 func (SM2NS) DecryptC1C2C3(data, privateKeyHex string) (string, error) {
 	return SM2DecryptC1C2C3(data, privateKeyHex)
 }
-
-// Sign 私钥签名（SM3 + SM2，默认 UID），返回 ASN.1 DER 签名的十六进制。
-func (SM2NS) Sign(data, privateKeyHex string) (string, error) {
-	return SM2Sign(data, privateKeyHex)
-}
-
-// Verify 公钥验签；签名不匹配返回 error。
+func (SM2NS) Sign(data, privateKeyHex string) (string, error) { return SM2Sign(data, privateKeyHex) }
 func (SM2NS) Verify(data, signatureHex, publicKeyHex string) error {
 	return SM2Verify(data, signatureHex, publicKeyHex)
 }
 
-// RC4NS RC4 流密码命名空间（加解密同一操作，key 为十六进制）。
-// 警告：RC4 不安全，仅供逆向复现旧协议。
+// RC4NS RC4 命名空间（默认 UTF-8 密钥，Base64 密文）。
 type RC4NS struct{}
 
-// Encrypt 以十六进制 key 加密，返回密文十六进制。
-func (RC4NS) Encrypt(data, keyHex string) (string, error) {
-	return RC4Encrypt(data, keyHex)
+func (RC4NS) Encrypt(data, key string) (string, error) { return RC4Encrypt(data, key) }
+func (RC4NS) Decrypt(data, key string) (string, error) { return RC4Decrypt(data, key) }
+func (RC4NS) EncryptFull(data, key string, keyFmt, outFmt Fmt) (string, error) {
+	return RC4EncryptFull(data, key, keyFmt, outFmt)
 }
-
-// Decrypt 以十六进制 key 解密十六进制密文，返回明文。
-func (RC4NS) Decrypt(data, keyHex string) (string, error) {
-	return RC4Decrypt(data, keyHex)
+func (RC4NS) DecryptFull(data, key string, inFmt, keyFmt Fmt) (string, error) {
+	return RC4DecryptFull(data, key, inFmt, keyFmt)
 }
