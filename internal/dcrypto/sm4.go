@@ -11,18 +11,9 @@ func parseSM4KeyBytes(key []byte) ([]byte, error) {
 	return key, nil
 }
 
-// SM4EncryptCBC SM4-CBC：UTF-8 密钥/IV，PKCS7，返回 Base64。
-func SM4EncryptCBC(data, key, iv string) (string, error) {
-	return SM4EncryptCBCFull(data, key, iv, UTF8, UTF8, Base64, PKCS7)
-}
-
-// SM4DecryptCBC SM4-CBC 解密：Base64 密文，UTF-8 密钥/IV，PKCS7。
-func SM4DecryptCBC(data, key, iv string) (string, error) {
-	return SM4DecryptCBCFull(data, key, iv, Base64, UTF8, UTF8, PKCS7)
-}
-
-// SM4EncryptCBCFull SM4-CBC 加密（可指定编码与填充）。
-func SM4EncryptCBCFull(data, key, iv string, keyFmt, ivFmt, outFmt Fmt, pad Padding) (string, error) {
+// SM4EncryptCBC SM4-CBC 加密。
+// keyFmt/ivFmt/outFmt/pad 传空则默认：UTF8 / UTF8 / Base64 / PKCS7。
+func SM4EncryptCBC(data, key, iv string, keyFmt, ivFmt, outFmt Fmt, pad Padding) (string, error) {
 	keyBytes, err := decodeByFmt(key, normalizeFmt(keyFmt, UTF8))
 	if err != nil {
 		return "", err
@@ -46,8 +37,9 @@ func SM4EncryptCBCFull(data, key, iv string, keyFmt, ivFmt, outFmt Fmt, pad Padd
 	return encodeByFmt(out, normalizeFmt(outFmt, Base64)), nil
 }
 
-// SM4DecryptCBCFull SM4-CBC 解密（可指定编码与填充）。
-func SM4DecryptCBCFull(data, key, iv string, inFmt, keyFmt, ivFmt Fmt, pad Padding) (string, error) {
+// SM4DecryptCBC SM4-CBC 解密。
+// inFmt/keyFmt/ivFmt/pad 传空则默认：Base64 / UTF8 / UTF8 / PKCS7。
+func SM4DecryptCBC(data, key, iv string, inFmt, keyFmt, ivFmt Fmt, pad Padding) (string, error) {
 	keyBytes, err := decodeByFmt(key, normalizeFmt(keyFmt, UTF8))
 	if err != nil {
 		return "", err
@@ -75,19 +67,9 @@ func SM4DecryptCBCFull(data, key, iv string, inFmt, keyFmt, ivFmt Fmt, pad Paddi
 	return string(out), nil
 }
 
-// SM4EncryptECB SM4-ECB：UTF-8 密钥，PKCS7，返回 Base64。
-// 警告：ECB 不安全，仅兼容旧协议。
-func SM4EncryptECB(data, key string) (string, error) {
-	return SM4EncryptECBFull(data, key, UTF8, Base64, PKCS7)
-}
-
-// SM4DecryptECB SM4-ECB 解密：Base64 密文，UTF-8 密钥，PKCS7。
-func SM4DecryptECB(data, key string) (string, error) {
-	return SM4DecryptECBFull(data, key, Base64, UTF8, PKCS7)
-}
-
-// SM4EncryptECBFull SM4-ECB 加密（可指定编码与填充）。
-func SM4EncryptECBFull(data, key string, keyFmt, outFmt Fmt, pad Padding) (string, error) {
+// SM4EncryptECB SM4-ECB 加密（不安全，仅兼容旧协议）。
+// keyFmt/outFmt/pad 传空则默认：UTF8 / Base64 / PKCS7。
+func SM4EncryptECB(data, key string, keyFmt, outFmt Fmt, pad Padding) (string, error) {
 	keyBytes, err := decodeByFmt(key, normalizeFmt(keyFmt, UTF8))
 	if err != nil {
 		return "", err
@@ -107,8 +89,9 @@ func SM4EncryptECBFull(data, key string, keyFmt, outFmt Fmt, pad Padding) (strin
 	return encodeByFmt(out, normalizeFmt(outFmt, Base64)), nil
 }
 
-// SM4DecryptECBFull SM4-ECB 解密（可指定编码与填充）。
-func SM4DecryptECBFull(data, key string, inFmt, keyFmt Fmt, pad Padding) (string, error) {
+// SM4DecryptECB SM4-ECB 解密。
+// inFmt/keyFmt/pad 传空则默认：Base64 / UTF8 / PKCS7。
+func SM4DecryptECB(data, key string, inFmt, keyFmt Fmt, pad Padding) (string, error) {
 	keyBytes, err := decodeByFmt(key, normalizeFmt(keyFmt, UTF8))
 	if err != nil {
 		return "", err
@@ -132,18 +115,9 @@ func SM4DecryptECBFull(data, key string, inFmt, keyFmt Fmt, pad Padding) (string
 	return string(out), nil
 }
 
-// SM4EncryptGCM SM4-GCM：UTF-8 密钥/nonce，返回 Base64「密文||tag」。
-func SM4EncryptGCM(data, key, nonce string) (string, error) {
-	return SM4EncryptGCMFull(data, key, nonce, UTF8, UTF8, Base64)
-}
-
-// SM4DecryptGCM SM4-GCM 解密：Base64「密文||tag」，UTF-8 密钥/nonce。
-func SM4DecryptGCM(data, key, nonce string) (string, error) {
-	return SM4DecryptGCMFull(data, key, nonce, Base64, UTF8, UTF8)
-}
-
-// SM4EncryptGCMFull SM4-GCM 加密（可指定编码）。
-func SM4EncryptGCMFull(data, key, nonce string, keyFmt, nonceFmt, outFmt Fmt) (string, error) {
+// SM4EncryptGCM SM4-GCM 加密，返回「密文||tag」。
+// keyFmt/nonceFmt/outFmt 传空则默认：UTF8 / UTF8 / Base64。
+func SM4EncryptGCM(data, key, nonce string, keyFmt, nonceFmt, outFmt Fmt) (string, error) {
 	keyBytes, err := decodeByFmt(key, normalizeFmt(keyFmt, UTF8))
 	if err != nil {
 		return "", err
@@ -168,8 +142,9 @@ func SM4EncryptGCMFull(data, key, nonce string, keyFmt, nonceFmt, outFmt Fmt) (s
 	return encodeByFmt(sealed, normalizeFmt(outFmt, Base64)), nil
 }
 
-// SM4DecryptGCMFull SM4-GCM 解密（可指定编码）。
-func SM4DecryptGCMFull(data, key, nonce string, inFmt, keyFmt, nonceFmt Fmt) (string, error) {
+// SM4DecryptGCM SM4-GCM 解密，密文为「密文||tag」。
+// inFmt/keyFmt/nonceFmt 传空则默认：Base64 / UTF8 / UTF8。
+func SM4DecryptGCM(data, key, nonce string, inFmt, keyFmt, nonceFmt Fmt) (string, error) {
 	keyBytes, err := decodeByFmt(key, normalizeFmt(keyFmt, UTF8))
 	if err != nil {
 		return "", err

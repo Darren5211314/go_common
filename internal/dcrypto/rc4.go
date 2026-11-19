@@ -4,21 +4,9 @@ import (
 	"crypto/rc4"
 )
 
-// RC4 加密与解密使用同一运算。
-// 警告：RC4 已不安全，仅用于逆向复现旧协议。
-
-// RC4Encrypt UTF-8 密钥加密，返回 Base64 密文。
-func RC4Encrypt(data, key string) (string, error) {
-	return RC4EncryptFull(data, key, UTF8, Base64)
-}
-
-// RC4Decrypt Base64 密文 + UTF-8 密钥解密。
-func RC4Decrypt(data, key string) (string, error) {
-	return RC4DecryptFull(data, key, Base64, UTF8)
-}
-
-// RC4EncryptFull RC4 加密（可指定编码）。
-func RC4EncryptFull(data, key string, keyFmt, outFmt Fmt) (string, error) {
+// RC4Encrypt RC4 加密（已不安全，仅用于逆向复现旧协议）。
+// keyFmt/outFmt 传空则默认：UTF8 / Base64。
+func RC4Encrypt(data, key string, keyFmt, outFmt Fmt) (string, error) {
 	out, err := rc4Crypt([]byte(data), key, normalizeFmt(keyFmt, UTF8))
 	if err != nil {
 		return "", err
@@ -26,8 +14,9 @@ func RC4EncryptFull(data, key string, keyFmt, outFmt Fmt) (string, error) {
 	return encodeByFmt(out, normalizeFmt(outFmt, Base64)), nil
 }
 
-// RC4DecryptFull RC4 解密（可指定编码）。
-func RC4DecryptFull(data, key string, inFmt, keyFmt Fmt) (string, error) {
+// RC4Decrypt RC4 解密（已不安全，仅用于逆向复现旧协议）。
+// inFmt/keyFmt 传空则默认：Base64 / UTF8。
+func RC4Decrypt(data, key string, inFmt, keyFmt Fmt) (string, error) {
 	raw, err := decodeByFmt(data, normalizeFmt(inFmt, Base64))
 	if err != nil {
 		return "", err

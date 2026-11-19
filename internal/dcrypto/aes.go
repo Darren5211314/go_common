@@ -13,18 +13,9 @@ func parseAESKeyBytes(key []byte) ([]byte, error) {
 	return key, nil
 }
 
-// AESEncryptCBC AES-CBC 加密：UTF-8 密钥/IV，PKCS7，返回 Base64（对齐 CryptoJS 默认）。
-func AESEncryptCBC(data, key, iv string) (string, error) {
-	return AESEncryptCBCFull(data, key, iv, UTF8, UTF8, Base64, PKCS7)
-}
-
-// AESDecryptCBC AES-CBC 解密：Base64 密文，UTF-8 密钥/IV，PKCS7。
-func AESDecryptCBC(data, key, iv string) (string, error) {
-	return AESDecryptCBCFull(data, key, iv, Base64, UTF8, UTF8, PKCS7)
-}
-
-// AESEncryptCBCFull AES-CBC 加密（可指定编码与填充）。
-func AESEncryptCBCFull(data, key, iv string, keyFmt, ivFmt, outFmt Fmt, pad Padding) (string, error) {
+// AESEncryptCBC AES-CBC 加密。
+// keyFmt/ivFmt/outFmt/pad 传空则默认：UTF8 / UTF8 / Base64 / PKCS7。
+func AESEncryptCBC(data, key, iv string, keyFmt, ivFmt, outFmt Fmt, pad Padding) (string, error) {
 	keyBytes, err := decodeByFmt(key, normalizeFmt(keyFmt, UTF8))
 	if err != nil {
 		return "", err
@@ -48,8 +39,9 @@ func AESEncryptCBCFull(data, key, iv string, keyFmt, ivFmt, outFmt Fmt, pad Padd
 	return encodeByFmt(out, normalizeFmt(outFmt, Base64)), nil
 }
 
-// AESDecryptCBCFull AES-CBC 解密（可指定编码与填充）。
-func AESDecryptCBCFull(data, key, iv string, inFmt, keyFmt, ivFmt Fmt, pad Padding) (string, error) {
+// AESDecryptCBC AES-CBC 解密。
+// inFmt/keyFmt/ivFmt/pad 传空则默认：Base64 / UTF8 / UTF8 / PKCS7。
+func AESDecryptCBC(data, key, iv string, inFmt, keyFmt, ivFmt Fmt, pad Padding) (string, error) {
 	keyBytes, err := decodeByFmt(key, normalizeFmt(keyFmt, UTF8))
 	if err != nil {
 		return "", err
@@ -77,19 +69,9 @@ func AESDecryptCBCFull(data, key, iv string, inFmt, keyFmt, ivFmt Fmt, pad Paddi
 	return string(out), nil
 }
 
-// AESEncryptECB AES-ECB 加密：UTF-8 密钥，PKCS7，返回 Base64。
-// 警告：ECB 不安全，仅兼容旧协议。
-func AESEncryptECB(data, key string) (string, error) {
-	return AESEncryptECBFull(data, key, UTF8, Base64, PKCS7)
-}
-
-// AESDecryptECB AES-ECB 解密：Base64 密文，UTF-8 密钥，PKCS7。
-func AESDecryptECB(data, key string) (string, error) {
-	return AESDecryptECBFull(data, key, Base64, UTF8, PKCS7)
-}
-
-// AESEncryptECBFull AES-ECB 加密（可指定编码与填充）。
-func AESEncryptECBFull(data, key string, keyFmt, outFmt Fmt, pad Padding) (string, error) {
+// AESEncryptECB AES-ECB 加密（不安全，仅兼容旧协议）。
+// keyFmt/outFmt/pad 传空则默认：UTF8 / Base64 / PKCS7。
+func AESEncryptECB(data, key string, keyFmt, outFmt Fmt, pad Padding) (string, error) {
 	keyBytes, err := decodeByFmt(key, normalizeFmt(keyFmt, UTF8))
 	if err != nil {
 		return "", err
@@ -109,8 +91,9 @@ func AESEncryptECBFull(data, key string, keyFmt, outFmt Fmt, pad Padding) (strin
 	return encodeByFmt(out, normalizeFmt(outFmt, Base64)), nil
 }
 
-// AESDecryptECBFull AES-ECB 解密（可指定编码与填充）。
-func AESDecryptECBFull(data, key string, inFmt, keyFmt Fmt, pad Padding) (string, error) {
+// AESDecryptECB AES-ECB 解密。
+// inFmt/keyFmt/pad 传空则默认：Base64 / UTF8 / PKCS7。
+func AESDecryptECB(data, key string, inFmt, keyFmt Fmt, pad Padding) (string, error) {
 	keyBytes, err := decodeByFmt(key, normalizeFmt(keyFmt, UTF8))
 	if err != nil {
 		return "", err
@@ -134,18 +117,9 @@ func AESDecryptECBFull(data, key string, inFmt, keyFmt Fmt, pad Padding) (string
 	return string(out), nil
 }
 
-// AESEncryptGCM AES-GCM 加密：UTF-8 密钥/nonce，返回 Base64「密文||tag」。
-func AESEncryptGCM(data, key, nonce string) (string, error) {
-	return AESEncryptGCMFull(data, key, nonce, UTF8, UTF8, Base64)
-}
-
-// AESDecryptGCM AES-GCM 解密：Base64「密文||tag」，UTF-8 密钥/nonce。
-func AESDecryptGCM(data, key, nonce string) (string, error) {
-	return AESDecryptGCMFull(data, key, nonce, Base64, UTF8, UTF8)
-}
-
-// AESEncryptGCMFull AES-GCM 加密（可指定编码）。
-func AESEncryptGCMFull(data, key, nonce string, keyFmt, nonceFmt, outFmt Fmt) (string, error) {
+// AESEncryptGCM AES-GCM 加密，返回「密文||tag」。
+// keyFmt/nonceFmt/outFmt 传空则默认：UTF8 / UTF8 / Base64。
+func AESEncryptGCM(data, key, nonce string, keyFmt, nonceFmt, outFmt Fmt) (string, error) {
 	keyBytes, err := decodeByFmt(key, normalizeFmt(keyFmt, UTF8))
 	if err != nil {
 		return "", err
@@ -170,8 +144,9 @@ func AESEncryptGCMFull(data, key, nonce string, keyFmt, nonceFmt, outFmt Fmt) (s
 	return encodeByFmt(sealed, normalizeFmt(outFmt, Base64)), nil
 }
 
-// AESDecryptGCMFull AES-GCM 解密（可指定编码）。
-func AESDecryptGCMFull(data, key, nonce string, inFmt, keyFmt, nonceFmt Fmt) (string, error) {
+// AESDecryptGCM AES-GCM 解密，密文为「密文||tag」。
+// inFmt/keyFmt/nonceFmt 传空则默认：Base64 / UTF8 / UTF8。
+func AESDecryptGCM(data, key, nonce string, inFmt, keyFmt, nonceFmt Fmt) (string, error) {
 	keyBytes, err := decodeByFmt(key, normalizeFmt(keyFmt, UTF8))
 	if err != nil {
 		return "", err

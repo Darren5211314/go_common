@@ -70,7 +70,7 @@ const (
 	ProxyManual   = dhttp.ProxyManual
 )
 
-// 加解密编码 / 填充（EncryptCBCFull 等 Full 方法使用）。
+// 加解密编码 / 填充（空串走各方法默认值）。
 type Fmt = dcrypto.Fmt
 type Padding = dcrypto.Padding
 

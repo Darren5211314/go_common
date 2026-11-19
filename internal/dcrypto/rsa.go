@@ -44,7 +44,6 @@ func RSANormalizeKey(key string) string {
 	if strings.Contains(key, "BEGIN ") {
 		return key
 	}
-	// 去掉空白后尝试 Base64 解码，按长度粗分公钥/私钥
 	compact := strings.Map(func(r rune) rune {
 		if r == '\n' || r == '\r' || r == ' ' || r == '\t' {
 			return -1
@@ -55,7 +54,6 @@ func RSANormalizeKey(key string) string {
 	if err != nil {
 		return key
 	}
-	// 优先按公钥解析
 	if _, err = x509.ParsePKIXPublicKey(raw); err == nil {
 		return string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: raw}))
 	}
@@ -68,7 +66,6 @@ func RSANormalizeKey(key string) string {
 	if _, err = x509.ParsePKCS1PrivateKey(raw); err == nil {
 		return string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: raw}))
 	}
-	// 解析失败仍包成 PUBLIC KEY，交给后续报错
 	return string(pem.EncodeToMemory(&pem.Block{Type: "PUBLIC KEY", Bytes: raw}))
 }
 
@@ -114,18 +111,8 @@ func parsePrivateKey(privateKey string) (*rsa.PrivateKey, error) {
 	return privateKeyRSA, nil
 }
 
-// RSAEncrypt 公钥加密（PKCS#1 v1.5），返回 Base64；密钥支持 PEM 或裸 SPKI。
-func RSAEncrypt(data, publicKey string) (string, error) {
-	return RSAEncryptFull(data, publicKey, Base64)
-}
-
-// RSADecrypt 私钥解密（PKCS#1 v1.5），密文为 Base64。
-func RSADecrypt(data, privateKey string) (string, error) {
-	return RSADecryptFull(data, privateKey, Base64)
-}
-
-// RSAEncryptFull 公钥加密（PKCS#1 v1.5），可指定密文输出格式。
-func RSAEncryptFull(data, publicKey string, outFmt Fmt) (string, error) {
+// RSAEncrypt 公钥加密（PKCS#1 v1.5）。outFmt 传空则默认 Base64；密钥支持 PEM 或裸 SPKI。
+func RSAEncrypt(data, publicKey string, outFmt Fmt) (string, error) {
 	pub, err := parsePublicKey(publicKey)
 	if err != nil {
 		return "", err
@@ -137,8 +124,8 @@ func RSAEncryptFull(data, publicKey string, outFmt Fmt) (string, error) {
 	return encodeByFmt(out, normalizeFmt(outFmt, Base64)), nil
 }
 
-// RSADecryptFull 私钥解密（PKCS#1 v1.5），可指定密文输入格式。
-func RSADecryptFull(data, privateKey string, inFmt Fmt) (string, error) {
+// RSADecrypt 私钥解密（PKCS#1 v1.5）。inFmt 传空则默认 Base64。
+func RSADecrypt(data, privateKey string, inFmt Fmt) (string, error) {
 	priv, err := parsePrivateKey(privateKey)
 	if err != nil {
 		return "", err
@@ -154,18 +141,8 @@ func RSADecryptFull(data, privateKey string, inFmt Fmt) (string, error) {
 	return string(out), nil
 }
 
-// RSAEncryptOAEP 公钥加密（SHA-256 OAEP），返回 Base64。
-func RSAEncryptOAEP(data, publicKey string) (string, error) {
-	return RSAEncryptOAEPFull(data, publicKey, Base64)
-}
-
-// RSADecryptOAEP 私钥解密（SHA-256 OAEP），密文为 Base64。
-func RSADecryptOAEP(data, privateKey string) (string, error) {
-	return RSADecryptOAEPFull(data, privateKey, Base64)
-}
-
-// RSAEncryptOAEPFull 公钥加密（SHA-256 OAEP），可指定输出格式。
-func RSAEncryptOAEPFull(data, publicKey string, outFmt Fmt) (string, error) {
+// RSAEncryptOAEP 公钥加密（SHA-256 OAEP）。outFmt 传空则默认 Base64。
+func RSAEncryptOAEP(data, publicKey string, outFmt Fmt) (string, error) {
 	pub, err := parsePublicKey(publicKey)
 	if err != nil {
 		return "", err
@@ -177,8 +154,8 @@ func RSAEncryptOAEPFull(data, publicKey string, outFmt Fmt) (string, error) {
 	return encodeByFmt(out, normalizeFmt(outFmt, Base64)), nil
 }
 
-// RSADecryptOAEPFull 私钥解密（SHA-256 OAEP），可指定密文输入格式。
-func RSADecryptOAEPFull(data, privateKey string, inFmt Fmt) (string, error) {
+// RSADecryptOAEP 私钥解密（SHA-256 OAEP）。inFmt 传空则默认 Base64。
+func RSADecryptOAEP(data, privateKey string, inFmt Fmt) (string, error) {
 	priv, err := parsePrivateKey(privateKey)
 	if err != nil {
 		return "", err
@@ -249,18 +226,8 @@ func leftPadBytes(data []byte, size int) []byte {
 	return padded
 }
 
-// RSASign 私钥签名（SHA256 + PKCS1v15），返回 Base64。
-func RSASign(data, privateKey string) (string, error) {
-	return RSASignFull(data, privateKey, Base64)
-}
-
-// RSAVerify 公钥验签；签名默认 Base64。
-func RSAVerify(data, signature, publicKey string) error {
-	return RSAVerifyFull(data, signature, publicKey, Base64)
-}
-
-// RSASignFull 私钥签名，可指定签名输出格式。
-func RSASignFull(data, privateKey string, outFmt Fmt) (string, error) {
+// RSASign 私钥签名（SHA256 + PKCS1v15）。outFmt 传空则默认 Base64。
+func RSASign(data, privateKey string, outFmt Fmt) (string, error) {
 	priv, err := parsePrivateKey(privateKey)
 	if err != nil {
 		return "", err
@@ -273,8 +240,8 @@ func RSASignFull(data, privateKey string, outFmt Fmt) (string, error) {
 	return encodeByFmt(signature, normalizeFmt(outFmt, Base64)), nil
 }
 
-// RSAVerifyFull 公钥验签，可指定签名输入格式。
-func RSAVerifyFull(data, signature, publicKey string, sigFmt Fmt) error {
+// RSAVerify 公钥验签。sigFmt 传空则默认 Base64。
+func RSAVerify(data, signature, publicKey string, sigFmt Fmt) error {
 	pub, err := parsePublicKey(publicKey)
 	if err != nil {
 		return err

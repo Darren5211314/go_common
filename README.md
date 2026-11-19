@@ -23,10 +23,10 @@ func main() {
 	验证码 := darren.Text.Random(6, false, false, false) // 默认小写+数字
 	戳 := darren.Time.Now(false) // false=13位毫秒，true=10位秒
 	文本 := darren.Time.FormatUnix(戳, "yyyy-mm-dd hh:mm:ss")
-	摘要 := darren.Hash.MD5("abc")
+	摘要 := darren.Hash.MD5("abc", "")
 	密钥 := "00112233445566778899aabbccddeeff"
 	IV := "0102030405060708090a0b0c0d0e0f10"
-	data, err := darren.AES.EncryptCBC("hello", 密钥, IV)
+	data, err := darren.AES.EncryptCBC("hello", 密钥, IV, "", "", "", "")
 
 	darren.Info("示例结果",
 		"左边", 左边,
@@ -58,7 +58,7 @@ func main() {
 - `FormatUnix` 自动识别 10/13 位；`ParseUnix(文本, 取十位)` / `Format(文本, 目标格式)` **自动识别输入**，不必传原格式；空文本格式化=现行时间。
 - `Sleep(毫秒)`：阻塞当前协程；`<=0` 立即返回。
 - **File**：`Size(路径, 单位)`（B/KB/MB/GB/TB，1024 进制）；`Delete` / `Trash`（Windows + Linux Trash）；`Move` / `Copy` / `Rename`；`Ext`（含点）；`Exists` / `DirExists`；`Mkdir(路径)`；`ExeDir()`；`Name(路径, 带扩展名)`；`SaveText(路径, 分隔符, 覆盖, ...内容)`（空分隔符默认 `----`，仅同次字段拼接；自动建父目录；`覆盖=false` 追加且记录间换行/行末补 `\n`，`true` 覆盖；同文件并发写需自行加锁）。
-- **加解密**：模式写进方法名（`EncryptCBC` / `EncryptECB` / `EncryptGCM`）；短方法默认密钥/IV=`UTF8`、密文=`Base64`、填充=`PKCS7`（对齐 CryptoJS）；`*Full` 可指定 `Hex`/`Base64`/`UTF8`/`Upper` 与 `PKCS7`/`Zero`/`None`。RSA 默认 Base64，密钥支持 PEM 或裸 SPKI；`NormalizeKey` 可单独规范化。Hash 默认小写 hex，另有 `*Upper`/`*Base64`。HMAC 默认 UTF-8 密钥。国密：`Hash.SM3`、`SM4`、`SM2`（SM2 仍为 hex）。依赖 `github.com/emmansun/gmsm`。
+- **加解密**：模式写进方法名（`EncryptCBC` / `EncryptECB` / `EncryptGCM`）；每个方法一套签名，`Fmt`/`Padding` 传空串用默认：密钥/IV=`UTF8`、密文=`Base64`、填充=`PKCS7`（对齐 CryptoJS）。可用 `Hex`/`Base64`/`UTF8`/`Upper` 与 `PKCS7`/`Zero`/`None`。RSA 默认 Base64，密钥支持 PEM 或裸 SPKI；`NormalizeKey` 可单独规范化。`Hash.MD5(data, outFmt)` 空=小写 hex，大写用 `darren.Upper`。HMAC：`(data, key, keyFmt, outFmt)`，空=UTF8+Hex。国密：`Hash.SM3`、`SM4`、`SM2`（SM2 仍为 hex）。依赖 `github.com/emmansun/gmsm`。
 - **JSON**：路径用点号，数组下标为数字段（`data.user.name`、`data.tags.0`）。取值找不到返回空/`0`/`false`；`SetString`/`SetInt`/… 返回新字符串并自动创建中间节点；`Compact` / `Pretty` 非法返回空串。
 - **QR**：`Generate` 返回 PNG Base64；`GenerateFile` 写 PNG；`ParseFile` / `ParseBase64` 读回文本。边长 `<=0` 默认 256；纠错固定 Medium。依赖 `skip2/go-qrcode`、`makiuchi-d/gozxing`。
 - **IP**：`Random` / `Valid` / `Version` / `IsPrivate` / `IsLoopback` / `Local`（网卡局域网）/ `Public(接口) (string, error)`（按编号单源；1=3322 2=gdt 3=qq-checktime 4=pconline 5=ipinfo 6=icanhazip-v4 7=126 8=httpbin 9=ip-api 10=ipip 11=qq-ip2city 12=icanhazip 13=api64-ipify）；地区查询 `LoadDefaultDB()`（`data/ip2region_v4.xdb`）或 `LoadDB(路径)`，再 `Query(ip)`。依赖 `lionsoul2014/ip2region`。
@@ -102,14 +102,14 @@ internal/dcodec                   URL / Base64 / Hex / UTF-8 / GBK
 2. 根包 `darren.go` 增加未导出别名（如 `type httpNS = dhttp.HTTPNS`）与 `var Xxx httpNS`（命名空间变量用英文 PascalCase，如 `Text`/`HTTP`）。
 3. 更新 `doc.go` 与本 README。
 
-密钥长度、IV、填充必须写进方法名（例如 `AES.EncryptCBC(data, 密钥hex, IVhex)`），不要一个 `Encrypt()` 暗猜模式。
+密钥长度、IV、填充必须写进方法名（例如 `AES.EncryptCBC(data, key, iv, "", "", "", "")`），不要一个 `Encrypt()` 暗猜模式。
 
 Windows / Linux 专有 API 用 `xxx_windows.go`、`xxx_linux.go` 拆分；文本、时间、加解密保持纯标准库，两平台同一套代码。
 
 ## 在其他项目中引用
 
 ```
-go get gitee.com/darren8/go-private-modules@v0.2.11
+go get gitee.com/darren8/go-private-modules@v0.2.12
 ```
 
 ```go

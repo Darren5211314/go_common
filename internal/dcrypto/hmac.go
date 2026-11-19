@@ -8,33 +8,18 @@ import (
 	"hash"
 )
 
-// HMACSHA1 UTF-8 密钥，返回小写 hex。
-func HMACSHA1(data, key string) (string, error) {
-	return HMACSHA1Full(data, key, UTF8, Hex)
-}
-
-// HMACSHA256 UTF-8 密钥，返回小写 hex。
-func HMACSHA256(data, key string) (string, error) {
-	return HMACSHA256Full(data, key, UTF8, Hex)
-}
-
-// HMACSHA512 UTF-8 密钥，返回小写 hex。
-func HMACSHA512(data, key string) (string, error) {
-	return HMACSHA512Full(data, key, UTF8, Hex)
-}
-
-// HMACSHA1Full 可指定密钥编码与输出格式。
-func HMACSHA1Full(data, key string, keyFmt, outFmt Fmt) (string, error) {
+// HMACSHA1 HMAC-SHA1。keyFmt/outFmt 传空则默认：UTF8 / Hex。
+func HMACSHA1(data, key string, keyFmt, outFmt Fmt) (string, error) {
 	return hmacOut(data, key, keyFmt, outFmt, sha1.New)
 }
 
-// HMACSHA256Full 可指定密钥编码与输出格式。
-func HMACSHA256Full(data, key string, keyFmt, outFmt Fmt) (string, error) {
+// HMACSHA256 HMAC-SHA256。keyFmt/outFmt 传空则默认：UTF8 / Hex。
+func HMACSHA256(data, key string, keyFmt, outFmt Fmt) (string, error) {
 	return hmacOut(data, key, keyFmt, outFmt, sha256.New)
 }
 
-// HMACSHA512Full 可指定密钥编码与输出格式。
-func HMACSHA512Full(data, key string, keyFmt, outFmt Fmt) (string, error) {
+// HMACSHA512 HMAC-SHA512。keyFmt/outFmt 传空则默认：UTF8 / Hex。
+func HMACSHA512(data, key string, keyFmt, outFmt Fmt) (string, error) {
 	return hmacOut(data, key, keyFmt, outFmt, sha512.New)
 }
 

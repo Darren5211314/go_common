@@ -71,24 +71,26 @@
 // # 加解密约定
 //
 // 命名空间：AES、DES、DES3、SM4、SM2、RC4、Hash、HMAC、CRC、RSA。
-// 模式写进方法名：EncryptCBC / EncryptECB / EncryptGCM；完整参数版为 *Full。
+// 模式写进方法名：EncryptCBC / EncryptECB / EncryptGCM；每个方法一套签名，Fmt/Padding 传空串用默认。
 //
 // 编码常量：darren.Hex / Base64 / UTF8 / Upper；填充：PKCS7 / Zero / None。
-// 对称短方法默认（对齐 CryptoJS）：密钥/IV=UTF8，密文=Base64，填充=PKCS7。
-// 例：darren.AES.EncryptCBC(明文, key, iv)；需要 hex 时用 EncryptCBCFull(..., Hex, Hex, Hex, PKCS7)。
+// 对称默认（对齐 CryptoJS）：密钥/IV=UTF8，密文=Base64，填充=PKCS7。
+// 例：darren.AES.EncryptCBC(明文, key, iv, "", "", "", "")；
+// hex 时：EncryptCBC(..., darren.Hex, darren.Hex, darren.Hex, darren.PKCS7)。
 // GCM 返回「密文||tag」；nonce 单独传。ECB 不安全，仅兼容旧协议。
 //
-// RSA 短方法默认密文/签名=Base64；密钥支持 PEM 或裸 SPKI/PKCS8 Base64（JSEncrypt）。
+// RSA 默认密文/签名=Base64；密钥支持 PEM 或裸 SPKI/PKCS8 Base64（JSEncrypt）。
 // Encrypt/Decrypt=PKCS#1 v1.5；新数据用 EncryptOAEP/DecryptOAEP。
 // EncryptNoPadding/DecryptNoPadding 仍为定长 hex 块（模长），仅兼容旧协议。
 //
-// Hash 默认小写 hex；另有 *Upper / *Base64。HMAC 默认 UTF-8 密钥、小写 hex 输出；*Full 可改。
+// Hash：Hash.MD5(data, outFmt)，空=小写 Hex；大写用 darren.Upper，也可用 Base64。
+// HMAC：SHA1/SHA256/SHA512(data, key, keyFmt, outFmt)，空=UTF8 密钥 + Hex 输出。
 // 国密：Hash.SM3；SM4 同对称约定；SM2 密钥/密文/签名仍为 hex（国密工具链习惯）。
 // RC4 默认 UTF-8 密钥、Base64 密文；已不安全，仅供逆向。
 // Text.RandomFrom(字符集, n) 按自定义字符集取随机串。
 //
-//	密文, _ := darren.AES.EncryptCBC("hello", "0123456789abcdef", "0102030405060708")
-//	摘要 := darren.Hash.MD5("abc")
+//	密文, _ := darren.AES.EncryptCBC("hello", "0123456789abcdef", "0102030405060708", "", "", "", "")
+//	摘要 := darren.Hash.MD5("abc", "")
 //	本机 := darren.IP.Local()
 //
 // # JS 约定
