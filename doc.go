@@ -21,13 +21,13 @@
 //
 // 默认彩色控制台输出。需要落盘时：
 //
-//	darren.ConfigureLog(darren.LogConfig{
+//	darren.Log.Configure(darren.LogConfig{
 //	    Level: "info", Console: true, File: "logs/app.log",
 //	    MaxSizeMB: 100, MaxBackups: 5, Compress: true,
 //	})
-//	darren.SetLogLevel("debug")   // 动态调级别，输出目标不变
-//	darren.SetLogFile("")         // 关闭文件输出
-//	darren.SyncLog()
+//	darren.Log.SetLevel("debug")   // 动态调级别，输出目标不变
+//	darren.Log.SetFile("")         // 关闭文件输出
+//	darren.Log.Sync()
 //
 // 文件输出为 JSON 行，按大小轮转；MaxBackups<0 表示不清理历史文件。
 //
@@ -58,12 +58,12 @@
 //
 // # 日志约定
 //
-//	darren.Debug("调试", "键", 值)
-//	darren.Info("消息", "键", 值)
-//	darren.Error("失败", "错误", err)
-//	darren.Infof("码=%d", 500)
+//	darren.Log.Debug("调试", "键", 值)
+//	darren.Log.Info("消息", "键", 值)
+//	darren.Log.Error("失败", "错误", err)
+//	darren.Log.Infof("码=%d", 500)
 //
-// 级别：Debug / Info / Warn / Error / DPanic / Panic / Fatal（及对应 *f）。
+// 级别：Log.Debug / Info / Warn / Error / DPanic / Panic / Fatal（及对应 *f）。
 // DPanic 开发环境随后 panic；Panic 打日志后 panic；Fatal 打日志后退出。
 // 首次调用自动初始化（zap 彩色控制台）。
 // 带源码文件名与行号，时间为 yyyy-mm-dd hh:mm:ss.SSS。不要使用 fmt.Print。
@@ -111,6 +111,7 @@
 //
 // Codec.URLEncode / URLDecode（query 组件，空格为 %20）；失败解码返回空串。
 // GetParam(rawURL, key) 取查询参数；支持完整 URL 或纯 a=1&b=2；找不到返回空串。
+// NewQuery().SetDefault(key, val, def)：val 空（"" 或整数<=0）用 def，最终仍空则跳过；Values() 得 url.Values。
 // Base64Encode / Base64Decode（StdEncoding）；Base64URLEncode / Base64URLDecode（RawURLEncoding）。
 // HexEncode / HexDecode（小写）；IsUTF8；ToGBK / FromGBK 返回 (结果, error)。
 // 字符集：DetectCharset(Content-Type, 字节) 按 BOM → Content-Type → HTML meta → UTF-8 → gb18030 推断；

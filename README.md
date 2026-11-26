@@ -5,7 +5,7 @@
 ## 环境
 
 - Go 1.26（本机 SDK：`D:\DevAPP\Go\SDK\1.26.10`）
-- Module：`gitee.com/darren8/go-private-modules`（根包名仍为 `darren`，调用 `darren.Info` / `darren.IP` 等）。
+- Module：`gitee.com/darren8/go-private-modules`（根包名仍为 `darren`，调用 `darren.Log.Info` / `darren.IP` 等）。
 - 即使业务只用 goja，`go.mod` 仍会拉取 `rogchap.com/v8go`（含预编译库，体积大）。Windows 上勿启用 V8；后续可再拆成 opt-in build tag / 子模块。
 
 ## 调用示例
@@ -28,7 +28,7 @@ func main() {
 	IV := "0102030405060708090a0b0c0d0e0f10"
 	data, err := darren.AES.EncryptCBC("hello", 密钥, IV, "", "", "", "")
 
-	darren.Info("示例结果",
+	darren.Log.Info("示例结果",
 		"左边", 左边,
 		"右边", 右边,
 		"前两字", 前两字,
@@ -40,14 +40,14 @@ func main() {
 		"data", data,
 		"错误", err,
 	)
-	darren.Errorf("printf风格示例 码=%d", 500)
+	darren.Log.Errorf("printf风格示例 码=%d", 500)
 }
 ```
 
 ## 约定
 
 - **导出**：标识符用英文 PascalCase（如 `LeftOf`、`Create`）。注释可用中文；参数名可用中文（包内局部）。
-- 命名空间：`Text`、`Time`、`File`、`AES`、`DES`、`DES3`、`SM4`、`Hash`（含 `SM3`）、`HMAC`、`CRC`、`RSA`、`JSON`、`QR`、`IP`、`Proxy`、`Thread`、`HTTP`、`JS`、`Sync`、`Codec`、`Phone`。勿用小写 `string`/`time`/`file`。日志用根包 `darren.Debug` / `Info` / `Warn` / `Error` / `DPanic` / `Panic` / `Fatal` 及对应 `*f`。
+- 命名空间：`Text`、`Time`、`File`、`AES`、`DES`、`DES3`、`SM4`、`Hash`（含 `SM3`）、`HMAC`、`CRC`、`RSA`、`JSON`、`QR`、`IP`、`Proxy`、`Thread`、`HTTP`、`JS`、`Sync`、`Codec`、`Phone`、`Log`。勿用小写 `string`/`time`/`file`。日志用 `darren.Log.Debug` / `Info` / `Warn` / `Error` / `DPanic` / `Panic` / `Fatal` 及对应 `*f`；配置用 `Log.Configure` / `SetLevel` / `SetFile` / `Sync`。
 - **Result**：统一返回 `Result[T]`（`code`/`msg`/`data`），成功码固定 `200`，失败码业务自定义。`OK` / `OKMsg` / `Of` / `Fail` / `FailData` / `FromErr`；判读 `IsOK`/`Get`/`Err`/`JSON`。与下载结果别名 `DownloadResult` 不冲突。
 - **Phone**：`Phone.New(PhoneConfig)` → `Login` / `GetSummary` / `GetPhone` / `GetMessage`（轮询默认 20×3s，可 `OnProgress`）/ `CancelRecv` / `AddBlacklist` / `GetToken`。平台常量 `PhoneHaozhu`。
 - 字符串按 UTF-8 字符处理，不按字节切。
@@ -69,7 +69,7 @@ func main() {
 - **HTTP**：`HTTP.Send` / `HTTP.NewSession` / `HTTP.SetProxyPool`（共用默认客户端）。`SendOptions` 字段：`Data`/`Cookie`/`Headers`/`NoRedirect`/`UseProxy`/`Proxy`/`MaxRetries`/`Timeout`/`CloseMergeCookie`。`MaxRetries`/`Timeout` 未填或 `<=0` 用内置默认（3 / 10s）。`UseProxy=false` 直连；`true`+`Proxy`非空用手动；`true`+空则粘性/池。跟随重定向时跨跳合并 Cookie（抗跨域剥头）；空值 Cookie（如 `P_ck_ctl=`）不合并、不写出。`Session.SetCookie(串)` 可注入整串。`GetLocation` 仅在 `NoRedirect=true` 时返回 Location 头，跟随重定向时为空。响应：`GetStatusCode`/`GetBody`/`GetBytes`/`GetLocation`/`GetSetCookie`/`GetCookie`/`GetHeaders`/`GetHeader`/`GetUseProxy`/`GetElapsedMs`。直连复用 KeepAlive；代理禁用 KeepAlive。
 - **JS**：`引擎, _ := JS.Create("goja")`（或 `"v8"`）；`SetVar` / `Eval` / `EvalFile` / `GetString`/`GetInt`/`GetFloat`/`GetBool` / `Close`。单实例内部加锁可并发调用（串行）；高并发请每协程一个引擎。默认 goja（免 CGO，Win/Linux 均可）。V8 依赖 `rogchap.com/v8go`，**仅 Linux/macOS + CGO**；Windows 上请用 goja。注意：当前 `go.mod` 硬依赖 v8go，即使用 goja 也会下载该依赖。
 - **Sync**：`Sync.NewMutex`（`Lock`/`Unlock`/`TryLock`）；`NewRWMutex`（`RLock`/`RUnlock`/`Lock`/`Unlock`/`TryRLock`/`TryLock`）；`NewAtomicInt` / `NewAtomicIntValue`（`Add`/`Sub`/`Get`/`Set`/`CompareAndSwap`）。
-- **Codec**：`URLEncode`/`URLDecode`（query，空格 `%20`）；`GetParam(url, key)` 取查询参数；`Base64Encode`/`Base64Decode`；`Base64URLEncode`/`Base64URLDecode`（RawURL）；`HexEncode`/`HexDecode`（小写）；`IsUTF8`；`ToGBK`/`FromGBK`（返回 `error`）。解码/取值失败返回空串。
+- **Codec**：`URLEncode`/`URLDecode`（query，空格 `%20`）；`GetParam(url, key)` 取查询参数；`NewQuery().SetDefault(key, val, def)`（空串/整数`<=0` 视为空，用 def，最终仍空则跳过）；`Base64Encode`/`Base64Decode`；`Base64URLEncode`/`Base64URLDecode`（RawURL）；`HexEncode`/`HexDecode`（小写）；`IsUTF8`；`ToGBK`/`FromGBK`（返回 `error`）。解码/取值失败返回空串。
 - 命名空间对象一般不保存可变全局状态（`IP.LoadDB` / `LoadDefaultDB`、`Proxy`/`Thread`/`HTTP`/`JS`/`Sync` 实例除外）。
 - **打印输出**：`Debug`/`Info`/`Warn`/`Error`/`DPanic`/`Panic`/`Fatal` 及 `Debugf`/`Infof`/…（zap 彩色，自动初始化，带行号，时间 `yyyy-mm-dd hh:mm:ss.SSS`）。不要用 `fmt.Print`。
 
@@ -77,7 +77,6 @@ func main() {
 
 ```
 darren.go                         类型别名 + 命名空间变量 + Result 导出
-log_api.go                        darren.Info / Error 等
 doc.go                            包说明
 internal/*/ns.go                  命名空间类型与导出方法
 internal/dresult                  统一返回 Result 实现与测试
@@ -98,7 +97,7 @@ internal/dsync                    互斥锁 / 读写锁 / 原子计数
 internal/dcodec                   URL / Base64 / Hex / UTF-8 / GBK
 ```
 
-`examples/` 仅本地联调、已 `.gitignore`，不入仓。Go 的 import 路径只能用 ASCII，所以 `internal` 目录用英文；对外调用是 `darren.Text` / `darren.AES` / `darren.Info` 等。
+`examples/` 仅本地联调、已 `.gitignore`，不入仓。Go 的 import 路径只能用 ASCII，所以 `internal` 目录用英文；对外调用是 `darren.Text` / `darren.AES` / `darren.Log.Info` 等。
 
 新增能力固定步骤：
 
@@ -113,14 +112,14 @@ Windows / Linux 专有 API 用 `xxx_windows.go`、`xxx_linux.go` 拆分；文本
 ## 在其他项目中引用
 
 ```
-go get gitee.com/darren8/go-private-modules@v0.2.13
+go get gitee.com/darren8/go-private-modules@v0.2.14
 ```
 
 ```go
 import "gitee.com/darren8/go-private-modules"
 
 func main() {
-	darren.Info("ok")
+	darren.Log.Info("ok")
 }
 ```
 

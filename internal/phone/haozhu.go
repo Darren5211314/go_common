@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 
+	"gitee.com/darren8/go-private-modules/internal/dcodec"
 	"gitee.com/darren8/go-private-modules/internal/dhttp"
 	"gitee.com/darren8/go-private-modules/internal/djson"
 	"gitee.com/darren8/go-private-modules/internal/dresult"
@@ -104,39 +105,20 @@ func (c *haozhuClient) GetPhone(sid int, opts GetPhoneOpts) dresult.Result[*Phon
 	if sid <= 0 {
 		return dresult.Fail[*PhoneResp](1, "sid无效")
 	}
+	q := dcodec.NewQuery()
+	q.SetDefault("api", "getPhone", "")
+	q.SetDefault("token", c.token, "")
+	q.SetDefault("sid", sid, 0)
+	q.SetDefault("phone", opts.Phone, "")
+	q.SetDefault("isp", opts.ISP, 0)
+	q.SetDefault("Province", opts.Province, "")
+	q.SetDefault("ascription", opts.Ascription, 0)
+	q.SetDefault("paragraph", opts.Paragraph, "")
+	q.SetDefault("exclude", opts.Exclude, "")
+	q.SetDefault("uid", opts.UID, "")
+	q.SetDefault("author", opts.Author, "darren5210")
 
-	params := url.Values{}
-	params.Set("api", "getPhone")
-	params.Set("token", c.token)
-	params.Set("sid", strconv.Itoa(sid))
-	if opts.Phone != "" {
-		params.Set("phone", opts.Phone)
-	}
-	if opts.ISP > 0 {
-		params.Set("isp", strconv.Itoa(opts.ISP))
-	}
-	if opts.Province != "" {
-		params.Set("Province", opts.Province)
-	}
-	if opts.Ascription > 0 {
-		params.Set("ascription", strconv.Itoa(opts.Ascription))
-	}
-	if opts.Paragraph != "" {
-		params.Set("paragraph", opts.Paragraph)
-	}
-	if opts.Exclude != "" {
-		params.Set("exclude", opts.Exclude)
-	}
-	if opts.UID != "" {
-		params.Set("uid", opts.UID)
-	}
-	author := opts.Author
-	if author == "" {
-		author = "darren5210"
-	}
-	params.Set("author", author)
-
-	retTxt, err := c.doGet(params)
+	retTxt, err := c.doGet(q.Values())
 	if err != nil {
 		return dresult.Fail[*PhoneResp](1, "请求失败:"+err.Error(), err)
 	}

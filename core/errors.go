@@ -32,23 +32,3 @@ var (
 
 // LogConfig 日志配置（控制台/文件/级别/轮转）。
 type LogConfig = dlog.Config
-
-// ConfigureLog 应用日志配置；失败时保持原配置不变。
-func ConfigureLog(cfg LogConfig) error {
-	return dlog.Configure(cfg)
-}
-
-// SetLogLevel 动态调整日志级别（debug/info/warn/error）。
-func SetLogLevel(level string) error {
-	return dlog.SetLevel(level)
-}
-
-// SetLogFile 开启日志文件落盘；path 为空则关闭文件输出。
-func SetLogFile(path string) error {
-	return dlog.SetFile(path)
-}
-
-// SyncLog 刷新日志缓冲到输出目标。
-func SyncLog() error {
-	return dlog.Sync()
-}

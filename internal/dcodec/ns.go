@@ -14,6 +14,11 @@ func (CodecNS) GetParam(rawURL, key string) string {
 	return queryParam(rawURL, key)
 }
 
+// NewQuery 创建查询参数构建器；用 SetDefault 写入（空串/整数<=0 视为空）。
+func (CodecNS) NewQuery() *Query {
+	return NewQuery()
+}
+
 // Base64Encode 使用标准 Base64 编码。
 func (CodecNS) Base64Encode(text string) string { return base64Encode(text) }
 

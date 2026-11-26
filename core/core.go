@@ -27,6 +27,7 @@ type downloadNS = dload.DownloadNS
 type syncNS = dsync.SyncNS
 type codecNS = dcodec.CodecNS
 type proxyNS = dproxy.ProxyNS
+type logNS = dlog.LogNS
 
 // 有状态类型别名（调用方需要写类型名）。
 
@@ -63,46 +64,5 @@ var (
 	Sync     syncNS
 	Codec    codecNS
 	Proxy    proxyNS
+	Log      logNS
 )
-
-// ---------- 日志 ----------
-
-// Debug 输出 Debug 日志（消息 + 交替键值对）。
-func Debug(消息 string, 键值 ...any) {
-	dlog.Sugar().Debugw(消息, 键值...)
-}
-
-// Info 输出 Info 日志（消息 + 交替键值对）。
-func Info(消息 string, 键值 ...any) {
-	dlog.Sugar().Infow(消息, 键值...)
-}
-
-// Warn 输出 Warn 日志（消息 + 交替键值对）。
-func Warn(消息 string, 键值 ...any) {
-	dlog.Sugar().Warnw(消息, 键值...)
-}
-
-// Error 输出 Error 日志（消息 + 交替键值对）。
-func Error(消息 string, 键值 ...any) {
-	dlog.Sugar().Errorw(消息, 键值...)
-}
-
-// Debugf 以 printf 风格输出 Debug。
-func Debugf(格式 string, 参数 ...any) {
-	dlog.Sugar().Debugf(格式, 参数...)
-}
-
-// Infof 以 printf 风格输出 Info。
-func Infof(格式 string, 参数 ...any) {
-	dlog.Sugar().Infof(格式, 参数...)
-}
-
-// Warnf 以 printf 风格输出 Warn。
-func Warnf(格式 string, 参数 ...any) {
-	dlog.Sugar().Warnf(格式, 参数...)
-}
-
-// Errorf 以 printf 风格输出 Error。
-func Errorf(格式 string, 参数 ...any) {
-	dlog.Sugar().Errorf(格式, 参数...)
-}

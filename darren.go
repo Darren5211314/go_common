@@ -9,6 +9,7 @@ import (
 	"gitee.com/darren8/go-private-modules/internal/djs"
 	"gitee.com/darren8/go-private-modules/internal/djson"
 	"gitee.com/darren8/go-private-modules/internal/dload"
+	"gitee.com/darren8/go-private-modules/internal/dlog"
 	"gitee.com/darren8/go-private-modules/internal/dproxy"
 	"gitee.com/darren8/go-private-modules/internal/dqr"
 	"gitee.com/darren8/go-private-modules/internal/dresult"
@@ -49,6 +50,7 @@ type jsNS = djs.JSNS
 type syncNS = dsync.SyncNS
 type codecNS = dcodec.CodecNS
 type phoneNS = phone.PhoneNS
+type logNS = dlog.LogNS
 
 // 有状态类型别名（调用方需要写类型名）。
 
@@ -100,6 +102,9 @@ type DownloadResult = dload.Result
 type Engine = djs.Engine
 
 type Document = djson.Document
+
+// Query 查询参数构建器（Codec.NewQuery）。
+type Query = dcodec.Query
 
 type Mutex = dsync.Mutex
 type RWMutex = dsync.RWMutex
@@ -185,4 +190,5 @@ var (
 	Sync     syncNS
 	Codec    codecNS
 	Phone    phoneNS
+	Log      logNS
 )
