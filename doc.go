@@ -110,7 +110,7 @@
 // # Codec 约定
 //
 // Codec.URLEncode / URLDecode（query 组件，空格为 %20）；失败解码返回空串。
-// QueryParam(rawURL, key) 取查询参数；支持完整 URL 或纯 a=1&b=2；找不到返回空串。
+// GetParam(rawURL, key) 取查询参数；支持完整 URL 或纯 a=1&b=2；找不到返回空串。
 // Base64Encode / Base64Decode（StdEncoding）；Base64URLEncode / Base64URLDecode（RawURLEncoding）。
 // HexEncode / HexDecode（小写）；IsUTF8；ToGBK / FromGBK 返回 (结果, error)。
 // 字符集：DetectCharset(Content-Type, 字节) 按 BOM → Content-Type → HTML meta → UTF-8 → gb18030 推断；
@@ -139,7 +139,7 @@
 // Public(接口) (string, error)：按编号单源取公网 IP（约 3s）；未知编号/网络/解析失败均返回 error。
 // 1=3322 2=gdt 3=qq-checktime 4=pconline 5=ipinfo 6=icanhazip-v4 7=126-locate
 // 8=httpbin 9=ip-api-demo 10=ipip 11=qq-ip2city 12=icanhazip 13=api64-ipify。
-// 地区查询：LoadDefaultDB()（data/ip2region_v4.xdb）或 LoadDB(路径)，再 Query(ip)；xdb 不嵌入仓库。
+// 地区查询：LoadDefaultDB()（data/ip2region_v4.xdb）或 LoadDB(路径)，再 Get(ip)；xdb 不嵌入仓库。
 // HTTP 直连复用 KeepAlive Transport；代理请求禁用 KeepAlive。
 //
 // # Proxy 约定
@@ -169,6 +169,7 @@
 // 自动解压 br/gzip/deflate；文本响应按 Content-Type/meta 探测字符集并转为 UTF-8（GetCharset 返回原字符集）。
 // Cookie 支持 a=1; b=2 与 a=1&b=2；值中勿含未编码的 &。
 // NoRedirect=false 跟随重定向时跨跳累积 Cookie（跨域仍带回）；空值（P_ck_ctl=）不合并、不序列化。
+// GetLocation：仅 NoRedirect=true 时返回 Location 头；跟随重定向时为空。
 // Session.SetCookie 用整串覆盖会话 Cookie（同样跳过空值）。
 // 直连复用 KeepAlive；代理禁用 KeepAlive。仅超时/连接/代理/TLS 及 502/503/504 可重试。
 // Response：GetStatusCode、GetBody、GetBytes、GetLocation、GetSetCookie、GetCookie、GetHeaders、GetHeader、GetUseProxy、GetElapsedMs、GetCharset。
@@ -196,6 +197,35 @@
 //	    Resume: true, Concurrency: 4, LimitKBps: 2048,
 //	    Progress: func(done, total int64) { /* 进度 */ },
 //	})
+//
+// # Phone 约定
+//
+// Phone.New(PhoneConfig) 创建接码客户端；不自动登录。Platform 空=haozhu。
+// Login / GetSummary / GetPhone / GetMessage（轮询，默认 20 次×3s，可 OnProgress）/
+// CancelRecv / AddBlacklist / GetToken。
+//
+//	c, _ := darren.Phone.New(darren.PhoneConfig{User: "u", Pass: "p", BaseURL: "https://xxx/sms"})
+//	c.Login()
+//	c.GetPhone(1000, darren.PhoneGetOpts{})
+//	c.GetMessage(1000, "13800138000", darren.PhoneMessageWaitOpts{
+//	    OnProgress: func(p darren.PhoneMessageProgress) { /* 第几次/状态 */ },
+//	})
+//
+// # Result 约定
+//
+// 统一返回信封 Result[T]：既可作业务方法返回值，也可 JSON 输出给接口/前端。
+// 字段：code / msg / data（omitempty）。成功码固定 CodeOK=200，其它码均为失败；业务码由调用方自定义。
+// 内部 err 仅供服务端日志（json:"-"），不序列化。
+//
+//	r := darren.OK(user)
+//	r := darren.OKMsg("创建成功", id)
+//	r := darren.Fail[User](1001, "余额不足", err)
+//	r := darren.FailData(1001, "余额不足", old, err)
+//	r := darren.Of(200, "ok", user)
+//	r := darren.FromErr[User](err)
+//
+// 判读：r.IsOK() / r.IsFail() / r.Get() / r.Must() / r.Err() / r.JSON()。
+// Fail 误传 code=200 时自动改为 1，避免伪成功。
 //
 // # 扩展方式
 //

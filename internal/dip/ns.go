@@ -38,7 +38,7 @@ func (IPNS) Public(iface int) (string, error) {
 	return publicIP(iface)
 }
 
-// LoadDB 加载 ip2region xdb 文件，供 Query 使用。
+// LoadDB 加载 ip2region xdb 文件，供 Get 使用。
 func (IPNS) LoadDB(path string) error {
 	return loadXDB(path)
 }
@@ -48,7 +48,7 @@ func (IPNS) LoadDefaultDB() error {
 	return loadDefaultXDB()
 }
 
-// Query 查询 IP 归属地；未加载 IP 库返回 ErrNotLoaded。
-func (IPNS) Query(ipText string) (string, error) {
+// Get 查询 IP 归属地；未加载 IP 库返回 ErrNotLoaded。
+func (IPNS) Get(ipText string) (string, error) {
 	return query(ipText)
 }

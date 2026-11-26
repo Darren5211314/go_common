@@ -460,8 +460,6 @@ func (c *Client) doOnce(ctx context.Context, session *Session, method, url strin
 	redirect := ""
 	if opts.NoRedirect {
 		redirect = parseRedirect(httpResp)
-	} else if httpResp.Request != nil && httpResp.Request.URL != nil {
-		redirect = httpResp.Request.URL.String()
 	}
 
 	result := &Response{

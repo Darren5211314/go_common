@@ -3,7 +3,6 @@
 package dfile
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"os/user"

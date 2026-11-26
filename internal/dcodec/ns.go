@@ -9,8 +9,8 @@ func (CodecNS) URLEncode(text string) string { return urlEncode(text) }
 // URLDecode 对 URL 编码文本解码；失败返回空串。
 func (CodecNS) URLDecode(text string) string { return urlDecode(text) }
 
-// QueryParam 取 URL 查询参数；找不到或非法返回空串。
-func (CodecNS) QueryParam(rawURL, key string) string {
+// GetParam 取 URL 查询参数；找不到或非法返回空串。
+func (CodecNS) GetParam(rawURL, key string) string {
 	return queryParam(rawURL, key)
 }
 

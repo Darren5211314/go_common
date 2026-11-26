@@ -9,7 +9,7 @@ import (
 type Response struct {
 	statusCode  int         // HTTP 状态码
 	body        []byte      // 响应体（最多 32MB）
-	redirectURL string      // 最终地址（跟随重定向后）或 Location 头
+	redirectURL string      // 仅 NoRedirect 时存 Location 头；跟随重定向时为空
 	setCookie   string      // 本次响应的 Set-Cookie
 	allCookie   string      // 合并后的完整 Cookie 串
 	headers     http.Header // 响应头
@@ -42,7 +42,7 @@ func (r *Response) GetBytes() []byte {
 	return r.body
 }
 
-// GetLocation 返回最终重定向地址；禁止重定向时取 Location 头。
+// GetLocation 禁止跟随时返回 Location 头；跟随重定向时返回空。
 func (r *Response) GetLocation() string {
 	if r == nil {
 		return ""

@@ -11,9 +11,11 @@ import (
 	"gitee.com/darren8/go-private-modules/internal/dload"
 	"gitee.com/darren8/go-private-modules/internal/dproxy"
 	"gitee.com/darren8/go-private-modules/internal/dqr"
+	"gitee.com/darren8/go-private-modules/internal/dresult"
 	"gitee.com/darren8/go-private-modules/internal/dsync"
 	"gitee.com/darren8/go-private-modules/internal/dthread"
 	"gitee.com/darren8/go-private-modules/internal/dtime"
+	"gitee.com/darren8/go-private-modules/internal/phone"
 	"gitee.com/darren8/go-private-modules/internal/text"
 )
 
@@ -46,6 +48,7 @@ type downloadNS = dload.DownloadNS
 type jsNS = djs.JSNS
 type syncNS = dsync.SyncNS
 type codecNS = dcodec.CodecNS
+type phoneNS = phone.PhoneNS
 
 // 有状态类型别名（调用方需要写类型名）。
 
@@ -102,6 +105,57 @@ type Mutex = dsync.Mutex
 type RWMutex = dsync.RWMutex
 type AtomicInt = dsync.AtomicInt
 
+// 接码平台类型别名。
+type PhoneClient = phone.Client
+type PhoneConfig = phone.Config
+type PhonePlatform = phone.Platform
+type PhoneSummary = phone.SummaryResp
+type PhoneGetOpts = phone.GetPhoneOpts
+type PhoneInfo = phone.PhoneResp
+type PhoneMessage = phone.MessageResp
+type PhoneMessageWaitOpts = phone.MessageWaitOpts
+type PhoneMessageProgress = phone.MessageProgress
+
+const (
+	PhoneHaozhu = phone.PlatformHaozhu
+)
+
+// Result 统一返回信封（Go 返回值 / JSON 响应共用）。Code==200 成功。
+type Result[T any] = dresult.Result[T]
+
+// CodeOK 成功约定码；IsOK 与 Code==CodeOK 一致。业务失败码由调用方自定义。
+const CodeOK = dresult.CodeOK
+
+// OK 构造成功结果，默认文案 "ok"。
+func OK[T any](data T) Result[T] {
+	return dresult.OK(data)
+}
+
+// OKMsg 构造成功结果，自定义文案；msg 为空时用 "ok"。
+func OKMsg[T any](msg string, data T) Result[T] {
+	return dresult.OKMsg(msg, data)
+}
+
+// Of 完全自定义 code/msg/data；是否成功由 code==CodeOK 决定。
+func Of[T any](code int, msg string, data T, err ...error) Result[T] {
+	return dresult.Of(code, msg, data, err...)
+}
+
+// Fail 构造失败结果，Data 为零值。code 误传 CodeOK 时改为 1。
+func Fail[T any](code int, msg string, err ...error) Result[T] {
+	return dresult.Fail[T](code, msg, err...)
+}
+
+// FailData 构造失败结果并附带 Data。code 误传 CodeOK 时改为 1。
+func FailData[T any](code int, msg string, data T, err ...error) Result[T] {
+	return dresult.FailData(code, msg, data, err...)
+}
+
+// FromErr 将 error 转为结果；err 为 nil 时返回零值成功，否则 Fail(1, err.Error())。
+func FromErr[T any](err error) Result[T] {
+	return dresult.FromErr[T](err)
+}
+
 // 命名空间入口。
 
 var (
@@ -130,4 +184,5 @@ var (
 	JS       jsNS
 	Sync     syncNS
 	Codec    codecNS
+	Phone    phoneNS
 )
