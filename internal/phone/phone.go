@@ -20,9 +20,9 @@ const (
 // Config 初始化配置。
 type Config struct {
 	Platform Platform // 空则默认 haozhu
-	User     string
-	Pass     string
-	BaseURL  string // 空则用平台默认地址
+	User     string   // 接码平台账号
+	Pass     string   // 接码平台密码
+	BaseURL  string   // 空则用平台默认地址
 }
 
 // SummaryResp 余额摘要。
@@ -65,20 +65,20 @@ type MessageResp struct {
 
 // MessageWaitOpts 取验证码轮询参数。
 type MessageWaitOpts struct {
-	MaxTries    int                   // <=0 默认 20
-	IntervalSec int                   // <=0 默认 3
-	OnProgress  func(MessageProgress) // 可 nil
+	MaxTries    int                   // 最大轮询次数；<=0 默认 20
+	IntervalSec int                   // 轮询间隔秒；<=0 默认 3
+	OnProgress  func(MessageProgress) // 每次轮询进度回调；可 nil
 }
 
 // MessageProgress 轮询进度（供回调）。
 type MessageProgress struct {
-	Attempt  int // 当前第几次（从 1 起）
-	MaxTries int
+	Attempt  int    // 当前第几次（从 1 起）
+	MaxTries int    // 本次轮询的最大尝试次数
 	Status   string // waiting | success | fail
-	Msg      string
-	Code     int
-	SMS      string
-	YZM      string
+	Msg      string // 当前状态说明文案
+	Code     int    // 平台返回码（或内部约定码）
+	SMS      string // 已收到的完整短信；未收到为空
+	YZM      string // 已解析的数字验证码；未收到为空
 }
 
 // provider 平台驱动（单次取码，不含轮询）。

@@ -162,8 +162,9 @@
 // HTTP.Send / HTTP.SendContext / HTTP.NewSession / HTTP.SetProxyPool（共用默认客户端）。
 // SendOptions：Context、Data、Cookie、Headers、NoRedirect、UseProxy、ProxyMode、Proxy、MaxRetries、Timeout、CloseMergeCookie、Fingerprint。
 // Context 为空用 context.Background；也可用 SendContext/Session.SendContext 传入超时或取消。
-// ProxyMode 显式表达代理意图：direct 强制直连；auto 有代理用代理、没有直连；required 必须有代理（拿不到返回 ErrProxyRequired）；
-// manual 使用 Proxy 指定地址（为空返回 ErrProxyAddrEmpty）。ProxyMode 为空时按旧字段推断：UseProxy=false→direct，true 且 Proxy 非空→manual，否则 auto。
+// ProxyMode：direct 强制直连；pool（常量 ProxyViaPool）必须从代理池取（拿不到返回 ErrProxyRequired；Session 粘性，重试换新池 IP）；
+// manual 使用 Proxy 指定地址（为空返回 ErrProxyAddrEmpty；重试仍用同一 IP，不回落池）。
+// ProxyMode 为空时按 UseProxy/Proxy 推断：UseProxy=false→direct，true 且 Proxy 非空→manual，否则 pool。
 // Timeout/MaxRetries 未填或 <=0 用内置默认（10s / 3 次尝试）；MaxRetries=1 表示不重试；CloseMergeCookie 默认 false（合并）。
 // Data：nil/空串无 body；[]byte/string 原样；map[string]string 或 url.Values 为表单；
 // map[string]any、struct、slice 自动 JSON；*Form/Form 为 multipart（支持文件上传）。

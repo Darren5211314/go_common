@@ -52,76 +52,130 @@ type codecNS = dcodec.CodecNS
 type phoneNS = phone.PhoneNS
 type logNS = dlog.LogNS
 
-// 有状态类型别名（调用方需要写类型名）。
-
+// ProxyPool 有状态代理池。
 type ProxyPool = dproxy.ProxyPool
+
+// ProxyStats 代理池运行统计。
 type ProxyStats = dproxy.ProxyStats
 
+// ThreadPool 可伸缩任务线程池。
 type ThreadPool = dthread.ThreadPool
+
+// ThreadStats 线程池瞬时与累计统计。
 type ThreadStats = dthread.ThreadStats
+
+// Task 可等待结果的任务句柄。
 type Task = dthread.Task
 
+// Session 保持 Cookie 与粘性代理的 HTTP 会话。
 type Session = dhttp.Session
+
+// Response HTTP 响应封装（只读）。
 type Response = dhttp.Response
+
+// SendOptions 单次请求可选参数。
 type SendOptions = dhttp.SendOptions
+
+// TLSProfile TLS/浏览器指纹配置。
 type TLSProfile = dhttp.TLSProfile
+
+// TLSSpec 自定义 ClientHello 参数。
 type TLSSpec = dhttp.TLSSpec
 
 // 代理模式（SendOptions.ProxyMode）。
 const (
-	ProxyDirect   = dhttp.ProxyDirect
-	ProxyAuto     = dhttp.ProxyAuto
-	ProxyRequired = dhttp.ProxyRequired
-	ProxyManual   = dhttp.ProxyManual
+	// ProxyDirect 强制直连；重试仍直连。
+	ProxyDirect = dhttp.ProxyDirect
+	// ProxyViaPool 必须从代理池取；Session 内粘性；重试换新池 IP。
+	ProxyViaPool = dhttp.ProxyViaPool
+	// ProxyManual 使用 Proxy 字段指定的代理；重试仍用同一 IP，不回落池。
+	ProxyManual = dhttp.ProxyManual
 )
 
-// 加解密编码 / 填充（空串走各方法默认值）。
+// Fmt 密钥/IV/密文编解码格式。
 type Fmt = dcrypto.Fmt
+
+// Padding 对称分组填充方式。
 type Padding = dcrypto.Padding
 
 const (
-	Hex    = dcrypto.Hex
+	// Hex 十六进制（小写输出）。
+	Hex = dcrypto.Hex
+	// Base64 标准 Base64 编解码。
 	Base64 = dcrypto.Base64
-	UTF8   = dcrypto.UTF8
-	Upper  = dcrypto.Upper
+	// UTF8 按原文字节解释（密钥/IV 常用）。
+	UTF8 = dcrypto.UTF8
+	// Upper 大写十六进制（多用于摘要输出）。
+	Upper = dcrypto.Upper
 
+	// PKCS7 PKCS#7/PKCS#5 填充（默认）。
 	PKCS7 = dcrypto.PKCS7
-	Zero  = dcrypto.Zero
-	None  = dcrypto.None
+	// Zero 零字节填充。
+	Zero = dcrypto.Zero
+	// None 不填充（明文须已对齐块大小）。
+	None = dcrypto.None
 )
 
-// HTTP 代理相关错误，可配合 errors.Is 判断。
 var (
-	ErrProxyRequired  = dhttp.ErrProxyRequired
+	// ErrProxyRequired Pool 模式但当前无可用代理。
+	ErrProxyRequired = dhttp.ErrProxyRequired
+	// ErrProxyAddrEmpty Manual 模式但未填代理地址。
 	ErrProxyAddrEmpty = dhttp.ErrProxyAddrEmpty
 )
 
+// DownloadOptions 下载配置（路径/并发/限速等）。
 type DownloadOptions = dload.Options
+
+// DownloadResult 下载结果摘要。
 type DownloadResult = dload.Result
 
+// Engine 有状态嵌入式 JS 引擎。
 type Engine = djs.Engine
 
+// Document 可复用的 JSON 解析文档。
 type Document = djson.Document
 
 // Query 查询参数构建器（Codec.NewQuery）。
 type Query = dcodec.Query
 
+// Mutex 有状态互斥锁。
 type Mutex = dsync.Mutex
+
+// RWMutex 有状态读写锁。
 type RWMutex = dsync.RWMutex
+
+// AtomicInt 有状态原子 int64 计数器。
 type AtomicInt = dsync.AtomicInt
 
-// 接码平台类型别名。
+// PhoneClient 统一接码客户端。
 type PhoneClient = phone.Client
+
+// PhoneConfig 接码客户端初始化配置。
 type PhoneConfig = phone.Config
+
+// PhonePlatform 接码平台标识。
 type PhonePlatform = phone.Platform
+
+// PhoneSummary 账户余额摘要。
 type PhoneSummary = phone.SummaryResp
+
+// PhoneGetOpts 取号可选筛选条件。
 type PhoneGetOpts = phone.GetPhoneOpts
+
+// PhoneInfo 取号成功返回的号码信息。
 type PhoneInfo = phone.PhoneResp
+
+// PhoneMessage 短信/验证码结果。
 type PhoneMessage = phone.MessageResp
+
+// PhoneMessageWaitOpts 轮询取验证码参数。
 type PhoneMessageWaitOpts = phone.MessageWaitOpts
+
+// PhoneMessageProgress 取码轮询进度回调参数。
 type PhoneMessageProgress = phone.MessageProgress
 
 const (
+	// PhoneHaozhu 好助短信接码平台。
 	PhoneHaozhu = phone.PlatformHaozhu
 )
 
@@ -162,33 +216,58 @@ func FromErr[T any](err error) Result[T] {
 }
 
 // 命名空间入口。
-
 var (
+	// Text 文本处理命名空间。
 	Text textNS
+	// Time 时间处理命名空间。
 	Time timeNS
+	// File 文件操作命名空间。
 	File fileNS
 
-	AES      aesNS
-	DES      desNS
-	DES3     des3NS
-	Hash     hashNS
-	HMAC     hmacNS
-	CRC      crcNS
-	RSA      rsaNS
-	SM4      sm4NS
-	SM2      sm2NS
-	RC4      rc4NS
-	JSON     jsonNS
-	QR       qrNS
-	IP       ipNS
-	Proxy    proxyNS
-	Thread   threadNS
-	HTTP     httpNS
-	TLS      tlsNS
+	// AES AES 对称加解密命名空间。
+	AES aesNS
+	// DES DES 对称加解密命名空间。
+	DES desNS
+	// DES3 3DES 对称加解密命名空间。
+	DES3 des3NS
+	// Hash 摘要算法命名空间（MD5/SHA/SM3 等）。
+	Hash hashNS
+	// HMAC 消息认证码命名空间。
+	HMAC hmacNS
+	// CRC 校验和命名空间。
+	CRC crcNS
+	// RSA RSA 加解密/签名命名空间。
+	RSA rsaNS
+	// SM4 国密 SM4 对称加解密命名空间。
+	SM4 sm4NS
+	// SM2 国密 SM2 非对称加解密/签名命名空间。
+	SM2 sm2NS
+	// RC4 RC4 流加密命名空间（仅兼容旧协议）。
+	RC4 rc4NS
+	// JSON JSON 取值/设置命名空间。
+	JSON jsonNS
+	// QR 二维码生成/解析命名空间。
+	QR qrNS
+	// IP IP 工具与归属地查询命名空间。
+	IP ipNS
+	// Proxy 代理池命名空间。
+	Proxy proxyNS
+	// Thread 线程池命名空间。
+	Thread threadNS
+	// HTTP HTTP 客户端命名空间。
+	HTTP httpNS
+	// TLS TLS 指纹配置命名空间。
+	TLS tlsNS
+	// Download 文件下载命名空间。
 	Download downloadNS
-	JS       jsNS
-	Sync     syncNS
-	Codec    codecNS
-	Phone    phoneNS
-	Log      logNS
+	// JS 嵌入式 JS 引擎命名空间。
+	JS jsNS
+	// Sync 并发同步原语命名空间。
+	Sync syncNS
+	// Codec 编码/解码命名空间。
+	Codec codecNS
+	// Phone 接码平台命名空间。
+	Phone phoneNS
+	// Log 日志输出与配置命名空间。
+	Log logNS
 )

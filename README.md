@@ -66,7 +66,7 @@ func main() {
 - **IP**：`Random` / `Valid` / `Version` / `IsPrivate` / `IsLoopback` / `Local`（网卡局域网）/ `Public(接口) (string, error)`（按编号单源；1=3322 2=gdt 3=qq-checktime 4=pconline 5=ipinfo 6=icanhazip-v4 7=126 8=httpbin 9=ip-api 10=ipip 11=qq-ip2city 12=icanhazip 13=api64-ipify）；地区查询 `LoadDefaultDB()`（`data/ip2region_v4.xdb`）或 `LoadDB(路径)`，再 `Get(ip)`。依赖 `lionsoul2014/ip2region`。
 - **Proxy**：`池 := Proxy.Create()`；`SetProxy` / `SetPoolNum` / `SetVerify` / `SetVerifyTimeout` / `SetTTL` / `SetVerifyWorkers` / `SetGetInterval` / `SetVerifyURL` / `SetProxyType` / `SetLog`；`Start` 后 `GetProxy(waitTime)`（`-1` 无限等，`>=0` 超时秒）；`Stats()`（`LinkCount`/`PoolCount`/`GetCount`/`VerifyOK`/`VerifyFail`/`Verifying`/`Expired`）；`Close`。默认打运行日志，`SetLog(false)` 关闭。
 - **Thread**：`Thread.Create(最大线程数)` → `Start`；`Post`（无返回，爬虫常用）/ `PostTask`（可 `Wait` 结果）；`Pause`/`Resume`；`SetMaxWorkers` 动态扩缩；`Stop` 排空 / `ForceStop` 丢弃排队。
-- **HTTP**：`HTTP.Send` / `HTTP.NewSession` / `HTTP.SetProxyPool`（共用默认客户端）。`SendOptions` 字段：`Data`/`Cookie`/`Headers`/`NoRedirect`/`UseProxy`/`Proxy`/`MaxRetries`/`Timeout`/`CloseMergeCookie`。`MaxRetries`/`Timeout` 未填或 `<=0` 用内置默认（3 / 10s）。`UseProxy=false` 直连；`true`+`Proxy`非空用手动；`true`+空则粘性/池。跟随重定向时跨跳合并 Cookie（抗跨域剥头）；空值 Cookie（如 `P_ck_ctl=`）不合并、不写出。`Session.SetCookie(串)` 可注入整串。`GetLocation` 仅在 `NoRedirect=true` 时返回 Location 头，跟随重定向时为空。响应：`GetStatusCode`/`GetBody`/`GetBytes`/`GetLocation`/`GetSetCookie`/`GetCookie`/`GetHeaders`/`GetHeader`/`GetUseProxy`/`GetElapsedMs`。直连复用 KeepAlive；代理禁用 KeepAlive。
+- **HTTP**：`HTTP.Send` / `HTTP.NewSession` / `HTTP.SetProxyPool`。`ProxyMode`：`ProxyDirect` / `ProxyViaPool` / `ProxyManual`（或兼容 `UseProxy`/`Proxy`）。直连全程本地；`ViaPool` 必须从池取（`Session` 粘性，重试换新池 IP）；`Manual` 指定 `Proxy`（重试仍用同一 IP，不回落池）。`MaxRetries`/`Timeout` 默认 3 / 10s。响应含 `GetUseProxy` 等。
 - **JS**：`引擎, _ := JS.Create("goja")`（或 `"v8"`）；`SetVar` / `Eval` / `EvalFile` / `GetString`/`GetInt`/`GetFloat`/`GetBool` / `Close`。单实例内部加锁可并发调用（串行）；高并发请每协程一个引擎。默认 goja（免 CGO，Win/Linux 均可）。V8 依赖 `rogchap.com/v8go`，**仅 Linux/macOS + CGO**；Windows 上请用 goja。注意：当前 `go.mod` 硬依赖 v8go，即使用 goja 也会下载该依赖。
 - **Sync**：`Sync.NewMutex`（`Lock`/`Unlock`/`TryLock`）；`NewRWMutex`（`RLock`/`RUnlock`/`Lock`/`Unlock`/`TryRLock`/`TryLock`）；`NewAtomicInt` / `NewAtomicIntValue`（`Add`/`Sub`/`Get`/`Set`/`CompareAndSwap`）。
 - **Codec**：`URLEncode`/`URLDecode`（query，空格 `%20`）；`GetParam(url, key)` 取查询参数；`NewQuery().SetDefault(key, val, def)`（空串/整数`<=0` 视为空，用 def，最终仍空则跳过）；`Base64Encode`/`Base64Decode`；`Base64URLEncode`/`Base64URLDecode`（RawURL）；`HexEncode`/`HexDecode`（小写）；`IsUTF8`；`ToGBK`/`FromGBK`（返回 `error`）。解码/取值失败返回空串。
@@ -112,7 +112,7 @@ Windows / Linux 专有 API 用 `xxx_windows.go`、`xxx_linux.go` 拆分；文本
 ## 在其他项目中引用
 
 ```
-go get gitee.com/darren8/go-private-modules@v0.2.14
+go get gitee.com/darren8/go-private-modules@v0.2.15
 ```
 
 ```go

@@ -113,9 +113,9 @@ type ThreadPool struct {
 
 	workerWait sync.WaitGroup
 
-	Submitted atomic.Int64
-	Completed atomic.Int64
-	Failed    atomic.Int64
+	Submitted atomic.Int64 // 累计投递任务数
+	Completed atomic.Int64 // 累计完成任务数
+	Failed    atomic.Int64 // 累计失败任务数
 }
 
 // Create 创建线程池；最大线程数 <=0 时为 1。默认队列容量 = 最大*4。

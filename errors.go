@@ -14,48 +14,68 @@ import (
 
 // 导出各模块的错误值，便于调用方用 errors.Is 精确判断。
 var (
-	// 文件
+	// ErrEmptyPath 文件路径为空。
 	ErrEmptyPath = dfile.ErrEmptyPath
 
-	// HTTP
-	ErrEmptyURL    = dhttp.ErrEmptyURL
-	ErrTLSProfile  = dhttp.ErrTLSProfile
+	// ErrEmptyURL 请求 URL 为空。
+	ErrEmptyURL = dhttp.ErrEmptyURL
+	// ErrTLSProfile TLS 指纹名未知或参数非法。
+	ErrTLSProfile = dhttp.ErrTLSProfile
+	// ErrEmptyUpload 上传内容为空。
 	ErrEmptyUpload = dhttp.ErrEmptyUpload
 
-	// 线程池
+	// ErrThreadNotStarted 线程池尚未启动。
 	ErrThreadNotStarted = dthread.ErrNotStarted
-	ErrThreadStopped    = dthread.ErrStopped
-	ErrNilTask          = dthread.ErrNilTask
-	ErrWaitTimeout      = dthread.ErrWaitTimeout
-	ErrTaskCanceled     = dthread.ErrTaskCanceled
+	// ErrThreadStopped 线程池已停止。
+	ErrThreadStopped = dthread.ErrStopped
+	// ErrNilTask 任务句柄为空。
+	ErrNilTask = dthread.ErrNilTask
+	// ErrWaitTimeout 等待任务结果超时。
+	ErrWaitTimeout = dthread.ErrWaitTimeout
+	// ErrTaskCanceled 任务已被取消。
+	ErrTaskCanceled = dthread.ErrTaskCanceled
 
-	// 代理池
+	// ErrProxyNotStarted 代理池尚未启动。
 	ErrProxyNotStarted = dproxy.ErrNotStarted
-	ErrProxyClosed     = dproxy.ErrClosed
+	// ErrProxyClosed 代理池已关闭。
+	ErrProxyClosed = dproxy.ErrClosed
+	// ErrProxyGetTimeout 获取代理超时。
 	ErrProxyGetTimeout = dproxy.ErrGetTimeout
-	ErrProxyNoLink     = dproxy.ErrNoLink
+	// ErrProxyNoLink 代理链接源为空或无效。
+	ErrProxyNoLink = dproxy.ErrNoLink
 
-	// 加密
-	ErrKeyLen      = dcrypto.ErrKeyLen
-	ErrIVLen       = dcrypto.ErrIVLen
-	ErrPadding     = dcrypto.ErrPadding
-	ErrCiphertext  = dcrypto.ErrCiphertext
+	// ErrKeyLen 密钥长度不合法。
+	ErrKeyLen = dcrypto.ErrKeyLen
+	// ErrIVLen IV 长度不合法。
+	ErrIVLen = dcrypto.ErrIVLen
+	// ErrPadding 填充方式不合法或去填充失败。
+	ErrPadding = dcrypto.ErrPadding
+	// ErrCiphertext 密文格式或长度不合法。
+	ErrCiphertext = dcrypto.ErrCiphertext
+	// ErrInvalidData 输入数据不合法。
 	ErrInvalidData = dcrypto.ErrInvalidData
-	ErrRSAKey      = dcrypto.ErrRSAKey
-	ErrSM2Key      = dcrypto.ErrSM2Key
+	// ErrRSAKey RSA 密钥解析或格式失败。
+	ErrRSAKey = dcrypto.ErrRSAKey
+	// ErrSM2Key SM2 密钥解析或格式失败。
+	ErrSM2Key = dcrypto.ErrSM2Key
 
-	// JSON
+	// ErrInvalidJSON JSON 文本非法。
 	ErrInvalidJSON = djson.ErrInvalidJSON
 
-	// JS 引擎
-	ErrJSEngineClosed      = djs.ErrClosed
-	ErrJSEmptyCode         = djs.ErrEmptyCode
-	ErrJSEmptyVarName      = djs.ErrEmptyVarName
-	ErrJSVarNotFound       = djs.ErrVarNotFound
-	ErrJSTypeMismatch      = djs.ErrTypeMismatch
+	// ErrJSEngineClosed JS 引擎已关闭。
+	ErrJSEngineClosed = djs.ErrClosed
+	// ErrJSEmptyCode 脚本代码为空。
+	ErrJSEmptyCode = djs.ErrEmptyCode
+	// ErrJSEmptyVarName 变量名为空。
+	ErrJSEmptyVarName = djs.ErrEmptyVarName
+	// ErrJSVarNotFound 变量不存在。
+	ErrJSVarNotFound = djs.ErrVarNotFound
+	// ErrJSTypeMismatch 变量类型不匹配。
+	ErrJSTypeMismatch = djs.ErrTypeMismatch
+	// ErrJSUnsupportedEngine 不支持的 JS 引擎类型。
 	ErrJSUnsupportedEngine = djs.ErrUnsupportedEngine
 
-	// IP 库
+	// ErrIPNotLoaded IP 库尚未加载。
 	ErrIPNotLoaded = dip.ErrNotLoaded
 )
 

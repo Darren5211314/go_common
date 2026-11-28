@@ -16,7 +16,7 @@ import (
 // ErrEmptyURL 表示传入的 URL 为空。
 var (
 	ErrEmptyURL = errors.New("URL为空")
-	// ErrProxyRequired 代理模式要求使用代理，但当前没有可用代理（未启动池且未填手动代理）。
+	// ErrProxyRequired Pool 模式要求代理池，但当前没有可用代理。
 	ErrProxyRequired = errors.New("要求使用代理，但当前没有可用代理")
 	// ErrProxyAddrEmpty 代理模式为 manual 但未填写代理地址。
 	ErrProxyAddrEmpty = errors.New("代理模式为 manual，但未填写代理地址")
@@ -25,12 +25,11 @@ var (
 	defaultClientInst *Client
 )
 
-// 代理模式：显式表达“必须直连 / 有则用 / 必须用 / 指定代理”，避免布尔开关的歧义。
+// 代理模式：直连 / 完全走代理池 / 指定代理。
 const (
-	ProxyDirect   = "direct"   // 强制直连
-	ProxyAuto     = "auto"     // 有代理走代理，没有则直连
-	ProxyRequired = "required" // 必须有代理，拿不到直接报错
-	ProxyManual   = "manual"   // 使用 Proxy 指定的代理
+	ProxyDirect  = "direct" // 强制直连；重试仍直连
+	ProxyViaPool = "pool"   // 必须从代理池取；Session 粘性；重试换新池 IP
+	ProxyManual  = "manual" // 使用 Proxy 指定地址；重试仍用同一 IP，不回落池
 )
 
 // 代理池 最小接口，避免强耦合具体类型。
@@ -45,8 +44,8 @@ type SendOptions struct {
 	Cookie           string            // 额外 Cookie；空=不加。支持 a=1; b=2 与 a=1&b=2。默认 ""
 	Headers          map[string]string // 协议头；nil=无额外头。默认 nil
 	NoRedirect       bool              // true=禁止跟随重定向；false=跟随。默认 false
-	UseProxy         bool              // 兼容字段：false=强制直连；true=有代理用代理、无代理直连（同 auto）。默认 false
-	ProxyMode        string            // 显式代理模式：direct / auto / required / manual；非空时优先于 UseProxy
+	UseProxy         bool              // 兼容字段：false=Direct；true 且 Proxy 非空=Manual；true 且 Proxy 空=ViaPool。默认 false
+	ProxyMode        string            // 显式代理模式：direct / pool / manual（常量 ProxyDirect/ProxyViaPool/ProxyManual）
 	Proxy            string            // 手动代理 URL；ProxyMode=manual 时必填。默认 ""
 	MaxRetries       int               // 最大尝试次数（含首次）；<=0 用内置默认 3；=1 表示不重试。默认 0→3
 	Timeout          int               // 超时秒；<=0 用内置默认 10。默认 0→10
@@ -129,8 +128,7 @@ func (s *Session) SetCookie(raw string) {
 	s.Cookie = parsed
 }
 
-// Send 单次请求（无会话粘性）。
-// UseProxy=false 强制直连；=true 且 Proxy 非空 用手动代理；=true 且 Proxy 空 则粘性/池/直连。
+// Send 单次请求（无会话粘性；Pool 模式每次从池取，不持久粘性）。
 func (c *Client) Send(method, url string, opts ...SendOptions) (*Response, error) {
 	return c.sendInternal(nil, method, url, normalizeOptions(opts))
 }
@@ -199,8 +197,8 @@ func (c *Client) sendInternal(session *Session, method, url string, opts SendOpt
 		lastErr = err
 
 		if err == nil {
-			// 仅池/粘性成功才写会话粘性；手动不污染粘性
-			if session != nil && selected != "" && !fromManual {
+			// 仅 Pool 成功才写会话粘性；Manual/Direct 不污染粘性
+			if session != nil && mode == ProxyViaPool && selected != "" {
 				session.mu.Lock()
 				session.stickyProxy = selected
 				session.mu.Unlock()
@@ -211,12 +209,16 @@ func (c *Client) sendInternal(session *Session, method, url string, opts SendOpt
 		if !isRetryable(err, resp) || attempt >= maxAttempts {
 			break
 		}
-		if fromManual {
-			// 手动失败重试：仍用同一手动
+		if mode == ProxyManual || fromManual {
+			// 指定代理失败重试：仍用同一手动 IP
 			curProxy = manualProxy
 			continue
 		}
-		// 池/粘性失败：清空粘性，换新 IP
+		if mode == ProxyDirect {
+			curProxy = ""
+			continue
+		}
+		// Pool 失败：清空粘性，下次从池换新 IP
 		if session != nil {
 			session.mu.Lock()
 			if session.stickyProxy == curProxy {
@@ -232,15 +234,13 @@ func (c *Client) sendInternal(session *Session, method, url string, opts SendOpt
 	return nil, lastErr
 }
 
-// resolveProxyMode 归一化代理模式；ProxyMode 为空时按 UseProxy/Proxy 推断旧行为。
+// resolveProxyMode 归一化代理模式；ProxyMode 为空时按 UseProxy/Proxy 推断。
 func resolveProxyMode(opts SendOptions) string {
 	switch strings.ToLower(strings.TrimSpace(opts.ProxyMode)) {
 	case ProxyDirect:
 		return ProxyDirect
-	case ProxyAuto:
-		return ProxyAuto
-	case ProxyRequired:
-		return ProxyRequired
+	case ProxyViaPool:
+		return ProxyViaPool
 	case ProxyManual:
 		return ProxyManual
 	}
@@ -250,7 +250,7 @@ func resolveProxyMode(opts SendOptions) string {
 	if strings.TrimSpace(opts.Proxy) != "" {
 		return ProxyManual
 	}
-	return ProxyAuto
+	return ProxyViaPool
 }
 
 // 选择代理 返回 (代理URL, 是否来自手动, error)。
@@ -260,36 +260,37 @@ func (c *Client) pickProxy(session *Session, mode, manualProxy string, pool prox
 		return "", false, nil
 	case ProxyManual:
 		return manualProxy, true, nil
-	}
-	if curProxy != "" {
-		return curProxy, false, nil
-	}
-	if session != nil {
-		session.mu.Lock()
-		sticky := session.stickyProxy
-		session.mu.Unlock()
-		if sticky != "" {
-			return sticky, false, nil
+	case ProxyViaPool:
+		// 本轮已选定（重试循环里 Direct 不会走到这；Manual 已返回）
+		if curProxy != "" {
+			return curProxy, false, nil
 		}
-	}
-	if pool == nil {
-		if mode == ProxyRequired {
+		if session != nil {
+			session.mu.Lock()
+			sticky := session.stickyProxy
+			session.mu.Unlock()
+			if sticky != "" {
+				return sticky, false, nil
+			}
+		}
+		if pool == nil {
 			return "", false, ErrProxyRequired
 		}
-		return "", false, nil // auto 无池则直连
-	}
-	wait := timeoutSec
-	if wait <= 0 {
-		wait = 5
-	}
-	got, err := pool.GetProxy(wait)
-	if err != nil {
-		return "", false, err
-	}
-	if got == "" && mode == ProxyRequired {
+		wait := timeoutSec
+		if wait <= 0 {
+			wait = 5
+		}
+		got, err := pool.GetProxy(wait)
+		if err != nil {
+			return "", false, err
+		}
+		if got == "" {
+			return "", false, ErrProxyRequired
+		}
+		return got, false, nil
+	default:
 		return "", false, ErrProxyRequired
 	}
-	return got, false, nil
 }
 
 func (c *Client) doOnce(ctx context.Context, session *Session, method, url string, opts SendOptions, timeout time.Duration, mergeCookie bool, proxy string) (*Response, error) {

@@ -11,10 +11,10 @@ const CodeOK = 200
 // Result 统一返回信封：既可作 Go 方法返回值，也可 JSON 序列化给接口/前端。
 // Code==200 为成功，其它码均为失败；业务码由调用方自定义。
 type Result[T any] struct {
-	Code int    `json:"code"`
-	Msg  string `json:"msg"`
-	Data T      `json:"data,omitempty"`
-	err  error  `json:"-"` // 仅服务端日志，不序列化
+	Code int    `json:"code"`           // 业务状态码；200 表示成功
+	Msg  string `json:"msg"`            // 人类可读说明文案
+	Data T      `json:"data,omitempty"` // 成功或失败时附带的业务数据
+	err  error  `json:"-"`              // 仅服务端日志，不序列化
 }
 
 func firstErr(errs []error) error {

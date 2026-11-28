@@ -66,11 +66,11 @@ type ProxyPool struct {
 	seen    map[string]struct{} // 池中或验证中
 
 	linkCount  atomic.Int64
-	VerifyOK   atomic.Int64
-	VerifyFail atomic.Int64
-	Verifying  atomic.Int64
+	VerifyOK   atomic.Int64 // 验证成功累计数
+	VerifyFail atomic.Int64 // 验证失败累计数
+	Verifying  atomic.Int64 // 当前正在验证的数量
 	getCount   atomic.Int64
-	Expired    atomic.Int64
+	Expired    atomic.Int64 // 累计过期剔除数量
 	logEnabled atomic.Bool
 
 	wg sync.WaitGroup
