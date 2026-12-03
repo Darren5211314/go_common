@@ -3,6 +3,7 @@ package darren
 import (
 	"gitee.com/darren8/go-private-modules/internal/dcodec"
 	"gitee.com/darren8/go-private-modules/internal/dcrypto"
+	"gitee.com/darren8/go-private-modules/internal/ddevice"
 	"gitee.com/darren8/go-private-modules/internal/dfile"
 	"gitee.com/darren8/go-private-modules/internal/dhttp"
 	"gitee.com/darren8/go-private-modules/internal/dip"
@@ -10,6 +11,8 @@ import (
 	"gitee.com/darren8/go-private-modules/internal/djson"
 	"gitee.com/darren8/go-private-modules/internal/dload"
 	"gitee.com/darren8/go-private-modules/internal/dlog"
+	"gitee.com/darren8/go-private-modules/internal/dnetwork"
+	"gitee.com/darren8/go-private-modules/internal/docr"
 	"gitee.com/darren8/go-private-modules/internal/dproxy"
 	"gitee.com/darren8/go-private-modules/internal/dqr"
 	"gitee.com/darren8/go-private-modules/internal/dresult"
@@ -51,6 +54,9 @@ type syncNS = dsync.SyncNS
 type codecNS = dcodec.CodecNS
 type phoneNS = phone.PhoneNS
 type logNS = dlog.LogNS
+type deviceNS = ddevice.DeviceNS
+type networkNS = dnetwork.NetworkNS
+type ocrNS = docr.OCRNS
 
 // ProxyPool 有状态代理池。
 type ProxyPool = dproxy.ProxyPool
@@ -177,7 +183,95 @@ type PhoneMessageProgress = phone.MessageProgress
 const (
 	// PhoneHaozhu 好助短信接码平台。
 	PhoneHaozhu = phone.PlatformHaozhu
+
+	// DevicePartOsVersion 指纹字段：系统短名称。
+	DevicePartOsVersion = ddevice.PartOsVersion
+	// DevicePartArch 指纹字段：架构。
+	DevicePartArch = ddevice.PartArch
+	// DevicePartHostname 指纹字段：主机名。
+	DevicePartHostname = ddevice.PartHostname
+	// DevicePartGpuModel 指纹字段：显卡。
+	DevicePartGpuModel = ddevice.PartGpuModel
+	// DevicePartBoardVendor 指纹字段：主板厂商。
+	DevicePartBoardVendor = ddevice.PartBoardVendor
+	// DevicePartBoardProduct 指纹字段：主板型号。
+	DevicePartBoardProduct = ddevice.PartBoardProduct
+	// DevicePartCpuModel 指纹字段：CPU 型号。
+	DevicePartCpuModel = ddevice.PartCpuModel
+	// DevicePartDiskId 指纹字段：系统盘序列号。
+	DevicePartDiskId = ddevice.PartDiskId
+	// DevicePartDiskModel 指纹字段：系统盘型号。
+	DevicePartDiskModel = ddevice.PartDiskModel
 )
+
+// DeviceInfo 设备信息快照。
+type DeviceInfo = ddevice.Info
+
+// NetworkClient 网络验证客户端。
+type NetworkClient = dnetwork.Client
+
+// NetworkConfig 网络验证客户端配置。
+type NetworkConfig = dnetwork.Config
+
+// NetworkLoginOpts 会员登录参数。
+type NetworkLoginOpts = dnetwork.LoginOpts
+
+// NetworkRegisterOpts 注册参数。
+type NetworkRegisterOpts = dnetwork.RegisterOpts
+
+// NetworkUnbindOpts 解除绑定参数。
+type NetworkUnbindOpts = dnetwork.UnbindOpts
+
+// NetworkUseCardOpts 卡密充值参数。
+type NetworkUseCardOpts = dnetwork.UseCardOpts
+
+// NetworkFeedbackOpts 提交反馈参数。
+type NetworkFeedbackOpts = dnetwork.FeedbackOpts
+
+// NetworkVersionOpts 版本检测参数。
+type NetworkVersionOpts = dnetwork.VersionOpts
+
+// NetworkCloudFuncOpts 云函数调用参数。
+type NetworkCloudFuncOpts = dnetwork.CloudFuncOpts
+
+// NetworkReducePointsOpts 扣积分参数。
+type NetworkReducePointsOpts = dnetwork.ReducePointsOpts
+
+// NetworkRegisterGiveCardOpts 注册赠卡领取参数。
+type NetworkRegisterGiveCardOpts = dnetwork.RegisterGiveCardOpts
+
+// OCRTTClient 套套打码客户端。
+type OCRTTClient = docr.TTClient
+
+// OCRTTConfig 套套客户端配置。
+type OCRTTConfig = docr.TTConfig
+
+// OCRTTPointsData 套套账户点数。
+type OCRTTPointsData = docr.TTPointsData
+
+// OCRTTGeetestOpts 套套极验识别参数。
+type OCRTTGeetestOpts = docr.TTGeetestOpts
+
+// OCRTTGeetestData 套套极验识别结果。
+type OCRTTGeetestData = docr.TTGeetestData
+
+// OCRTTYidunOpts 套套易盾识别参数。
+type OCRTTYidunOpts = docr.TTYidunOpts
+
+// OCRTTYidunData 套套易盾识别结果。
+type OCRTTYidunData = docr.TTYidunData
+
+// OCRTTTencentOpts 套套腾讯验证码识别参数。
+type OCRTTTencentOpts = docr.TTTencentOpts
+
+// OCRTTTencentData 套套腾讯识别结果。
+type OCRTTTencentData = docr.TTTencentData
+
+// OCRTTX82yOpts 套套 x82y 识别参数。
+type OCRTTX82yOpts = docr.TTX82yOpts
+
+// OCRTTX82yData 套套 x82y 识别结果。
+type OCRTTX82yData = docr.TTX82yData
 
 // Result 统一返回信封（Go 返回值 / JSON 响应共用）。Code==200 成功。
 type Result[T any] = dresult.Result[T]
@@ -270,4 +364,10 @@ var (
 	Phone phoneNS
 	// Log 日志输出与配置命名空间。
 	Log logNS
+	// Device 设备信息与指纹命名空间。
+	Device deviceNS
+	// Network 网络验证客户端命名空间。
+	Network networkNS
+	// OCR 打码平台命名空间（OCR.TT / 后续 OCR.XX）。
+	OCR ocrNS
 )

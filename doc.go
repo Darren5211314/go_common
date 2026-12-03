@@ -213,6 +213,19 @@
 //	    OnProgress: func(p darren.PhoneMessageProgress) { /* 第几次/状态 */ },
 //	})
 //
+// # OCR 约定
+//
+// OCR.TT.New(OCRTTConfig) 创建套套客户端；AppKey 必填。
+// Points 查点数；Geetest 极验（/recognize 后轮询 /results，间隔默认 2s、下限 1s、最长 60s）；
+// Yidun 易盾（/recognize2，itemid 默认 500）；Tencent 腾讯（/recognize3，itemid 默认 300）；
+// X82y（/recognize3，itemid 默认 200，Referer 与 APIURL 至少一项）。
+// 后续平台以 OCR.XX 并列，不共用 Opts。返回 Result[T]；套套 status=1 映射为 CodeOK=200。
+// 表单 Proxy 为打码机出口代理，不走 darren.HTTP 代理池。
+//
+//	cli, _ := darren.OCR.TT.New(darren.OCRTTConfig{AppKey: "..."})
+//	cli.Points()
+//	cli.Geetest(darren.OCRTTGeetestOpts{GT: "...", ItemID: "..."})
+//
 // # Result 约定
 //
 // 统一返回信封 Result[T]：既可作业务方法返回值，也可 JSON 输出给接口/前端。

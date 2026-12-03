@@ -47,9 +47,12 @@ func main() {
 ## 约定
 
 - **导出**：标识符用英文 PascalCase（如 `LeftOf`、`Create`）。注释可用中文；参数名可用中文（包内局部）。
-- 命名空间：`Text`、`Time`、`File`、`AES`、`DES`、`DES3`、`SM4`、`Hash`（含 `SM3`）、`HMAC`、`CRC`、`RSA`、`JSON`、`QR`、`IP`、`Proxy`、`Thread`、`HTTP`、`JS`、`Sync`、`Codec`、`Phone`、`Log`。勿用小写 `string`/`time`/`file`。日志用 `darren.Log.Debug` / `Info` / `Warn` / `Error` / `DPanic` / `Panic` / `Fatal` 及对应 `*f`；配置用 `Log.Configure` / `SetLevel` / `SetFile` / `Sync`。
+- 命名空间：`Text`、`Time`、`File`、`AES`、`DES`、`DES3`、`SM4`、`Hash`（含 `SM3`）、`HMAC`、`CRC`、`RSA`、`JSON`、`QR`、`IP`、`Proxy`、`Thread`、`HTTP`、`JS`、`Sync`、`Codec`、`Phone`、`Log`、`Device`、`Network`、`OCR`。勿用小写 `string`/`time`/`file`。日志用 `darren.Log.Debug` / `Info` / `Warn` / `Error` / `DPanic` / `Panic` / `Fatal` 及对应 `*f`；配置用 `Log.Configure` / `SetLevel` / `SetFile` / `Sync`。
 - **Result**：统一返回 `Result[T]`（`code`/`msg`/`data`），成功码固定 `200`，失败码业务自定义。`OK` / `OKMsg` / `Of` / `Fail` / `FailData` / `FromErr`；判读 `IsOK`/`Get`/`Err`/`JSON`。与下载结果别名 `DownloadResult` 不冲突。
 - **Phone**：`Phone.New(PhoneConfig)` → `Login` / `GetSummary` / `GetPhone` / `GetMessage`（轮询默认 20×3s，可 `OnProgress`）/ `CancelRecv` / `AddBlacklist` / `GetToken`。平台常量 `PhoneHaozhu`。
+- **Device**（Win/Linux）：`Collect()` / `CollectCached()` 取 9 字段（`OsVersion`/`Arch`/`Hostname`/`GpuModel`/`BoardVendor`/`BoardProduct`/`CpuModel`/`DiskId`/`DiskModel`）；单字段同名方法返回 `string`。`ID()`=`MD5(DiskId)`；`Fingerprint(parts...)` 默认 `OsVersion+BoardProduct+CpuModel+DiskId`（可传 `DevicePart*` 自定义；空值跳过，规范序拼接后 MD5）。
+- **Network**：`Network.New` / `NewFromJSON` 对接 `POST /api/client`（plain/aes/sm4/rsa 信封复用现有加解密）。`GetToken`/`UserLogin`/`HeartBeat`/`GetAppNotice` 等 Action；`EnsureToken`；`StartHeartbeat`/`StopHeartbeat`。登录默认 `Device.Fingerprint()` 作 `DeviceID`，并自动填 OsVersion/GpuModel/CpuModel/DiskId。返回 `Result[T]`。
+- **OCR**：`OCR.TT.New(OCRTTConfig{AppKey})` 套套打码。`Points` / `Geetest`（提交+轮询，间隔默认 2s 下限 1s）/ `Yidun`（itemid 默认 500）/ `Tencent`（默认 300）/ `X82y`（默认 200，Referer 与 APIURL 至少一项）。后续平台并列 `OCR.XX`。返回 `Result[T]`。需求里的 `Proxy` 是发给套套的表单字段，不是本机 HTTP 代理。
 - 字符串按 UTF-8 字符处理，不按字节切。
 - `Find`、`Mid` 的位置从 **1** 起算；找不到返回 `0` / 空串。
 - `Random(位数, 小写字母, 大写字母, 数字)`：三者都为 `false` 时默认小写字母 + 数字。
@@ -81,6 +84,7 @@ doc.go                            包说明
 internal/*/ns.go                  命名空间类型与导出方法
 internal/dresult                  统一返回 Result 实现与测试
 internal/phone                    接码多平台 Client / 好助驱动
+internal/docr                     打码平台（套套 TT / 后续 XX）
 internal/text                     文本实现与测试
 internal/dtime                    时间实现与测试
 internal/dfile                    文件操作 / 回收站实现与测试
@@ -112,7 +116,7 @@ Windows / Linux 专有 API 用 `xxx_windows.go`、`xxx_linux.go` 拆分；文本
 ## 在其他项目中引用
 
 ```
-go get gitee.com/darren8/go-private-modules@v0.2.15
+go get gitee.com/darren8/go-private-modules@v0.2.16
 ```
 
 ```go
