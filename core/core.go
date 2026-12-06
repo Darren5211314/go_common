@@ -47,6 +47,9 @@ type Response = dhttp.Response
 // SendOptions 单次请求可选参数。
 type SendOptions = dhttp.SendOptions
 
+// HTTPRequestProgress HTTP 请求过程进度（SendOptions.OnProgress）。
+type HTTPRequestProgress = dhttp.RequestProgress
+
 // TLSProfile TLS/浏览器指纹配置。
 type TLSProfile = dhttp.TLSProfile
 

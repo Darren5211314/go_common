@@ -64,6 +64,15 @@ func TestPointsAndRecognize(t *testing.T) {
 			if !strings.Contains(s, "devkey="+ttFixedDevKey) {
 				t.Errorf("recognize 缺少固定 DevKey: %s", body)
 			}
+			if !strings.Contains(s, "referer=") {
+				t.Errorf("recognize 缺少 referer: %s", body)
+			}
+			if !strings.Contains(s, "mmt_key=") {
+				t.Errorf("recognize 缺少 mmt_key: %s", body)
+			}
+			if !strings.Contains(s, "ts_risktype=slide") {
+				t.Errorf("recognize 缺少 ts_risktype: %s", body)
+			}
 			_, _ = w.Write([]byte(`{"status":1,"resultid":"rid-1"}`))
 		case strings.HasSuffix(r.URL.Path, "/results"):
 			n := resultsN.Add(1)
@@ -98,7 +107,11 @@ func TestPointsAndRecognize(t *testing.T) {
 		t.Fatalf("Points: %+v", pr)
 	}
 
-	gr := cli.Geetest(TTGeetestOpts{GT: "abc", ItemID: "1", PollInterval: time.Second, MaxWait: 5 * time.Second})
+	gr := cli.Geetest(TTGeetestOpts{
+		GT: "abc", ItemID: "1", Referer: "https://a",
+		MMTKey: `{"mmt_key":"x"}`, TSRiskType: "slide",
+		PollInterval: time.Second, MaxWait: 5 * time.Second,
+	})
 	if !gr.IsOK() || gr.Data.ResultID != "rid-1" || !strings.Contains(string(gr.Data.Data), "seccode") {
 		t.Fatalf("Geetest: %+v", gr)
 	}
@@ -126,6 +139,9 @@ func TestEmptyOpts(t *testing.T) {
 	}
 	if r := cli.Geetest(TTGeetestOpts{}); r.IsOK() || r.Msg != "GT 为空" {
 		t.Fatalf("Geetest 空参: %+v", r)
+	}
+	if r := cli.Geetest(TTGeetestOpts{GT: "g", ItemID: "1"}); r.IsOK() || r.Msg != "Referer 为空" {
+		t.Fatalf("Geetest 空 Referer: %+v", r)
 	}
 	if r := cli.Yidun(TTYidunOpts{ID: "x"}); r.IsOK() || r.Msg != "Referer 为空" {
 		t.Fatalf("Yidun 空 Referer: %+v", r)

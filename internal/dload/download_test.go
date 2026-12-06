@@ -105,6 +105,43 @@ func TestDownloadResume(t *testing.T) {
 	}
 }
 
+// TestDownloadRejectsIncompleteTruncatedPart 验证 Truncate 满尺寸但未完成的 .part 不会被当成成功。
+func TestDownloadRejectsIncompleteTruncatedPart(t *testing.T) {
+	content := testContent(64 * 1024)
+	server := httptest.NewServer(serveRange(content))
+	defer server.Close()
+
+	dir := t.TempDir()
+	target := filepath.Join(dir, "hole.bin")
+	part := target + ".part"
+	f, err := os.Create(part)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(int64(len(content))); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+	if err := writePartMeta(part, int64(len(content)), false); err != nil {
+		t.Fatal(err)
+	}
+
+	result, err := Download(server.URL+"/hole.bin", target, Options{Resume: true, Concurrency: 2, TimeoutSec: 10})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := os.ReadFile(result.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(got, content) {
+		t.Fatalf("应重下完整内容: got=%d want=%d", len(got), len(content))
+	}
+	if _, err := os.Stat(part + ".meta"); !os.IsNotExist(err) {
+		t.Fatalf("成功后应删除 meta: %v", err)
+	}
+}
+
 // TestDownloadDirectory 验证传入目录时自动取 URL 文件名。
 func TestDownloadDirectory(t *testing.T) {
 	content := []byte("hello download")

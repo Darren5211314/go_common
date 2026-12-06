@@ -96,8 +96,8 @@
 // # JS 约定
 //
 // JS.Create("goja"|"v8"|"" ) 得到有状态引擎；空=goja。
-// V8 为可选能力：需 CGO_ENABLED=1、非 Windows，且编译时加 -tags v8；其余情况自动回退为不支持提示。
-// 默认构建不编译 v8go，也不要求本机安装 V8 库。
+// 默认仅 goja；根模块不含 v8go。启用 V8：依赖并空白导入 gitee.com/darren8/go-private-modules/jsv8
+//（独立子模块，会拉取预编译 libv8；需 CGO_ENABLED=1 且非 Windows）。未导入时 Create("v8") 返回明确错误。
 // SetVar / Eval / EvalContext / EvalFile / EvalFileContext / GetString / GetInt / GetFloat / GetBool / Close。
 // EvalContext 取消会中断脚本：goja 中断后可继续复用，v8 中断后引擎自动关闭。
 // 单实例内部互斥锁，多 goroutine 共用安全但串行；高并发请多实例。
@@ -122,6 +122,7 @@
 // 路径用点号分隔，数组下标为数字段（data.tags.0）。
 // 取值找不到或非法返回空字符串 / 0 / false；SetString/SetInt/… 写回新 JSON 并创建中间节点。
 // Compact / Pretty 非法输入返回空串。
+// 解析拒绝首个 JSON 值之后的非空白垃圾（如 {"a":1}xxx）；仅尾部空白仍合法。
 // 需要对同一文本反复读写时用 JSON.Parse 得到 *Document（只解析一次）：
 //
 //	doc, _ := darren.JSON.Parse(text)
@@ -145,9 +146,11 @@
 //
 // # Proxy 约定
 //
-// Proxy.Create 得到有状态池；SetProxy / SetPoolNum / SetVerify / SetVerifyTimeout / SetTTL /
+// Proxy.Create 得到有状态池；SetProxy / SetPoolNum / SetVerify / SetVerifyTimeout / SetTTL / SetBanTTL /
 // SetVerifyWorkers / SetGetInterval / SetVerifyURL / SetProxyType / SetLog；
-// Start 后 GetProxy(waitTime)（-1 无限等，>=0 超时秒）；Stats；Close。默认输出运行日志，SetLog(false) 关闭。
+// Start 后 GetProxy(waitTime)（-1 无限等，>=0 超时秒）；Remove(proxy)；Stats；Close。默认输出运行日志，SetLog(false) 关闭。
+// Remove 删除池内代理并默认冷却 5 分钟（SetBanTTL 可改；<=0 只删不冷却），冷却期内不会重新入池。
+// HTTP ProxyViaPool 请求失败时会自动 Remove，避免刚连不上的 IP 立刻再被取到。
 // Stats：LinkCount（链接获取）、PoolCount（池剩余）、GetCount（取出次数）、VerifyOK/Fail、Verifying、Expired。
 // 过期仅在获取时剔除；仅在可用数低于容量时按获取间隔补充。支持 http/https/socks5。
 //
@@ -160,27 +163,33 @@
 // # HTTP 约定
 //
 // HTTP.Send / HTTP.SendContext / HTTP.NewSession / HTTP.SetProxyPool（共用默认客户端）。
-// SendOptions：Context、Data、Cookie、Headers、NoRedirect、UseProxy、ProxyMode、Proxy、MaxRetries、Timeout、CloseMergeCookie、Fingerprint。
+// SendOptions：Context、Data、Cookie、Headers、NoRedirect、UseProxy、ProxyMode、Proxy、MaxRetries、RetryBackoffMs、Timeout、CloseMergeCookie、Fingerprint、OnProgress。
 // Context 为空用 context.Background；也可用 SendContext/Session.SendContext 传入超时或取消。
 // ProxyMode：direct 强制直连；pool（常量 ProxyViaPool）必须从代理池取（拿不到返回 ErrProxyRequired；Session 粘性，重试换新池 IP）；
 // manual 使用 Proxy 指定地址（为空返回 ErrProxyAddrEmpty；重试仍用同一 IP，不回落池）。
 // ProxyMode 为空时按 UseProxy/Proxy 推断：UseProxy=false→direct，true 且 Proxy 非空→manual，否则 pool。
 // Timeout/MaxRetries 未填或 <=0 用内置默认（10s / 3 次尝试）；MaxRetries=1 表示不重试；CloseMergeCookie 默认 false（合并）。
+// 可重试失败默认指数退避（RetryBackoffMs：0=200ms 基数，封顶 2s；<0=零间隔）；父 Context 已取消/超时时不再重试。
+// OnProgress(HTTPRequestProgress)：可选过程回调；Phase=get_proxy|send|retry|done。
+// get_proxy 在真正 GetProxy 前触发；随后 send/done 带 ProxyWaitMs（等池耗时，sticky 命中为 0）。
+// retry/done 可带 StatusCode、ElapsedMs（本次 doOnce）；回调内勿阻塞。
 // Data：nil/空串无 body；[]byte/string 原样；map[string]string 或 url.Values 为表单；
 // map[string]any、struct、slice 自动 JSON；*Form/Form 为 multipart（支持文件上传）。
 // 自动解压 br/gzip/deflate；文本响应按 Content-Type/meta 探测字符集并转为 UTF-8（GetCharset 返回原字符集）。
 // Cookie 支持 a=1; b=2 与 a=1&b=2；值中勿含未编码的 &。
 // NoRedirect=false 跟随重定向时跨跳累积 Cookie（跨域仍带回）；空值（P_ck_ctl=）不合并、不序列化。
 // GetLocation：仅 NoRedirect=true 时返回 Location 头；跟随重定向时为空。
+// Session 自动写回：锁内 merge 本次 opts.Cookie 与响应 Set-Cookie（并发 Send 不互相整表覆盖）。
 // Session.SetCookie 用整串覆盖会话 Cookie（同样跳过空值）。
 // 直连复用 KeepAlive；代理禁用 KeepAlive。仅超时/连接/代理/TLS 及 502/503/504 可重试。
-// Response：GetStatusCode、GetBody、GetBytes、GetLocation、GetSetCookie、GetCookie、GetHeaders、GetHeader、GetUseProxy、GetElapsedMs、GetCharset。
+// Response：GetStatusCode、GetBody（惰性缓存，重复调用不反复拷贝）、GetBytes（不拷贝）、GetLocation、GetSetCookie、GetCookie、GetHeaders、GetHeader、GetUseProxy、GetElapsedMs、GetCharset。
 //
 // # 指纹约定
 //
 // SendOptions.Fingerprint 为空时使用标准 net/http；字符串指定内置指纹（TLS.Profiles 可枚举，TLS.Default 为默认值）；
 // *TLSProfile 可追加 ForceHTTP1 / InsecureSkipVerify / RandomExtensionOrder，或通过 Spec 自定义 ClientHello。
 // 指纹客户端基于 tls-client（uTLS + fhttp），TLS 与 HTTP/2 指纹与所选浏览器一致，仍为纯 Go、无 CGO。
+// 每次指纹请求结束后 CloseIdleConnections，避免重试堆客户端。
 // 同一 Send 可同时使用指纹与代理。可通过 https://tls.peet.ws/api/all 自查 JA3/JA4 与 H2 指纹。
 //
 //	darren.HTTP.Send("GET", url, darren.SendOptions{Fingerprint: "chrome_133"})
@@ -190,10 +199,12 @@
 //
 // # 下载约定
 //
-// Download.File(url, path, opts)：opts 可省略。支持 Resume 断点续传（.part 文件）、Concurrency 分片并发、
+// Download.File(url, path, opts)：opts 可省略。支持 Resume 断点续传（.part + .part.meta）、Concurrency 分片并发、
 // LimitKBps 全局限速、Progress 进度回调、Proxy 代理与 Fingerprint 指纹。
+// 仅当 .part.meta 标记 complete 时才把满尺寸 .part 当作下完；残缺 Truncate 文件会清掉重下。
 // path 传目录（已存在目录或以 / \ 结尾）时自动取 URL 文件名。
 // 服务端不支持 Range 时自动降级为单连接；失败按 Retries 重试（默认 3 次）。
+// Fingerprint 客户端用后 CloseIdleConnections，避免连接池泄漏。
 //
 //	darren.Download.File(url, "data/", darren.DownloadOptions{
 //	    Resume: true, Concurrency: 4, LimitKBps: 2048,

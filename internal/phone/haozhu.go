@@ -1,22 +1,19 @@
 package phone
 
 import (
+	"encoding/json"
 	"net/url"
 	"strconv"
 	"strings"
 
 	"gitee.com/darren8/go-private-modules/internal/dcodec"
 	"gitee.com/darren8/go-private-modules/internal/dhttp"
-	"gitee.com/darren8/go-private-modules/internal/djson"
 	"gitee.com/darren8/go-private-modules/internal/dresult"
 )
 
 const haozhuDefaultAPI = "https://服务器地址/sms"
 
-var (
-	httpAPI dhttp.HTTPNS
-	jsonAPI djson.JSONNS
-)
+var httpAPI dhttp.HTTPNS
 
 // haozhuClient 好助平台驱动。
 type haozhuClient struct {
@@ -24,6 +21,45 @@ type haozhuClient struct {
 	user    string
 	pass    string
 	token   string
+}
+
+type haozhuLoginResp struct {
+	Code  int64  `json:"code"`
+	Msg   string `json:"msg"`
+	Token string `json:"token"`
+}
+
+type haozhuSummaryResp struct {
+	Code  int64  `json:"code"`
+	Msg   string `json:"msg"`
+	Money string `json:"money"`
+	Num   int    `json:"num"`
+}
+
+type haozhuPhoneResp struct {
+	Code        int64  `json:"code"`
+	Msg         string `json:"msg"`
+	SID         string `json:"sid"`
+	ShopName    string `json:"shop_name"`
+	CountryName string `json:"country_name"`
+	CountryCode string `json:"country_code"`
+	CountryQu   string `json:"country_qu"`
+	UID         string `json:"uid"`
+	Phone       string `json:"phone"`
+	SP          string `json:"sp"`
+	PhoneGSD    string `json:"phone_gsd"`
+}
+
+type haozhuMessageResp struct {
+	Code int64  `json:"code"`
+	Msg  string `json:"msg"`
+	SMS  string `json:"sms"`
+	YZM  string `json:"yzm"`
+}
+
+type haozhuSimpleResp struct {
+	Code int64  `json:"code"`
+	Msg  string `json:"msg"`
 }
 
 func newHaozhu(user, pass, baseURL string) *haozhuClient {
@@ -61,13 +97,15 @@ func (c *haozhuClient) Login() dresult.Result[bool] {
 		return dresult.Fail[bool](1, "请求失败:"+err.Error(), err)
 	}
 
-	code := jsonAPI.GetInt(retTxt, "code")
-	if code != 0 {
-		msg := jsonAPI.GetString(retTxt, "msg")
-		return dresult.Fail[bool](1, msg)
+	var resp haozhuLoginResp
+	if err := json.Unmarshal([]byte(retTxt), &resp); err != nil {
+		return dresult.Fail[bool](1, "响应解析失败:"+err.Error(), err)
+	}
+	if resp.Code != 0 {
+		return dresult.Fail[bool](1, resp.Msg)
 	}
 
-	c.token = jsonAPI.GetString(retTxt, "token")
+	c.token = resp.Token
 	return dresult.OK(true)
 }
 
@@ -85,17 +123,18 @@ func (c *haozhuClient) GetSummary() dresult.Result[*SummaryResp] {
 		return dresult.Fail[*SummaryResp](1, "请求失败:"+err.Error(), err)
 	}
 
-	code := jsonAPI.GetInt(retTxt, "code")
-	if code != 0 {
-		msg := jsonAPI.GetString(retTxt, "msg")
-		return dresult.Fail[*SummaryResp](1, msg)
+	var resp haozhuSummaryResp
+	if err := json.Unmarshal([]byte(retTxt), &resp); err != nil {
+		return dresult.Fail[*SummaryResp](1, "响应解析失败:"+err.Error(), err)
+	}
+	if resp.Code != 0 {
+		return dresult.Fail[*SummaryResp](1, resp.Msg)
 	}
 
-	data := &SummaryResp{
-		Money: jsonAPI.GetString(retTxt, "money"),
-		Num:   int(jsonAPI.GetInt(retTxt, "num")),
-	}
-	return dresult.OK(data)
+	return dresult.OK(&SummaryResp{
+		Money: resp.Money,
+		Num:   resp.Num,
+	})
 }
 
 func (c *haozhuClient) GetPhone(sid int, opts GetPhoneOpts) dresult.Result[*PhoneResp] {
@@ -123,24 +162,25 @@ func (c *haozhuClient) GetPhone(sid int, opts GetPhoneOpts) dresult.Result[*Phon
 		return dresult.Fail[*PhoneResp](1, "请求失败:"+err.Error(), err)
 	}
 
-	code := jsonAPI.GetInt(retTxt, "code")
-	if code != 0 {
-		msg := jsonAPI.GetString(retTxt, "msg")
-		return dresult.Fail[*PhoneResp](1, msg)
+	var resp haozhuPhoneResp
+	if err := json.Unmarshal([]byte(retTxt), &resp); err != nil {
+		return dresult.Fail[*PhoneResp](1, "响应解析失败:"+err.Error(), err)
+	}
+	if resp.Code != 0 {
+		return dresult.Fail[*PhoneResp](1, resp.Msg)
 	}
 
-	data := &PhoneResp{
-		SID:         jsonAPI.GetString(retTxt, "sid"),
-		ShopName:    jsonAPI.GetString(retTxt, "shop_name"),
-		CountryName: jsonAPI.GetString(retTxt, "country_name"),
-		CountryCode: jsonAPI.GetString(retTxt, "country_code"),
-		CountryQu:   jsonAPI.GetString(retTxt, "country_qu"),
-		UID:         jsonAPI.GetString(retTxt, "uid"),
-		Phone:       jsonAPI.GetString(retTxt, "phone"),
-		SP:          jsonAPI.GetString(retTxt, "sp"),
-		PhoneGSD:    jsonAPI.GetString(retTxt, "phone_gsd"),
-	}
-	return dresult.OK(data)
+	return dresult.OK(&PhoneResp{
+		SID:         resp.SID,
+		ShopName:    resp.ShopName,
+		CountryName: resp.CountryName,
+		CountryCode: resp.CountryCode,
+		CountryQu:   resp.CountryQu,
+		UID:         resp.UID,
+		Phone:       resp.Phone,
+		SP:          resp.SP,
+		PhoneGSD:    resp.PhoneGSD,
+	})
 }
 
 func (c *haozhuClient) getMessageOnce(sid int, phone string) dresult.Result[*MessageResp] {
@@ -165,17 +205,18 @@ func (c *haozhuClient) getMessageOnce(sid int, phone string) dresult.Result[*Mes
 		return dresult.Fail[*MessageResp](1, "请求失败:"+err.Error(), err)
 	}
 
-	code := jsonAPI.GetInt(retTxt, "code")
-	if code != 0 {
-		msg := jsonAPI.GetString(retTxt, "msg")
-		return dresult.Fail[*MessageResp](1, msg)
+	var resp haozhuMessageResp
+	if err := json.Unmarshal([]byte(retTxt), &resp); err != nil {
+		return dresult.Fail[*MessageResp](1, "响应解析失败:"+err.Error(), err)
+	}
+	if resp.Code != 0 {
+		return dresult.Fail[*MessageResp](1, resp.Msg)
 	}
 
-	data := &MessageResp{
-		SMS: jsonAPI.GetString(retTxt, "sms"),
-		YZM: jsonAPI.GetString(retTxt, "yzm"),
-	}
-	return dresult.OK(data)
+	return dresult.OK(&MessageResp{
+		SMS: resp.SMS,
+		YZM: resp.YZM,
+	})
 }
 
 func (c *haozhuClient) CancelRecv(sid int, phone string) dresult.Result[bool] {
@@ -200,10 +241,12 @@ func (c *haozhuClient) CancelRecv(sid int, phone string) dresult.Result[bool] {
 		return dresult.Fail[bool](1, "请求失败:"+err.Error(), err)
 	}
 
-	code := jsonAPI.GetInt(retTxt, "code")
-	if code != 0 {
-		msg := jsonAPI.GetString(retTxt, "msg")
-		return dresult.Fail[bool](1, msg)
+	var resp haozhuSimpleResp
+	if err := json.Unmarshal([]byte(retTxt), &resp); err != nil {
+		return dresult.Fail[bool](1, "响应解析失败:"+err.Error(), err)
+	}
+	if resp.Code != 0 {
+		return dresult.Fail[bool](1, resp.Msg)
 	}
 	return dresult.OK(true)
 }
@@ -230,10 +273,12 @@ func (c *haozhuClient) AddBlacklist(sid int, phone string) dresult.Result[bool] 
 		return dresult.Fail[bool](1, "请求失败:"+err.Error(), err)
 	}
 
-	code := jsonAPI.GetInt(retTxt, "code")
-	if code != 0 {
-		msg := jsonAPI.GetString(retTxt, "msg")
-		return dresult.Fail[bool](1, msg)
+	var resp haozhuSimpleResp
+	if err := json.Unmarshal([]byte(retTxt), &resp); err != nil {
+		return dresult.Fail[bool](1, "响应解析失败:"+err.Error(), err)
+	}
+	if resp.Code != 0 {
+		return dresult.Fail[bool](1, resp.Msg)
 	}
 	return dresult.OK(true)
 }

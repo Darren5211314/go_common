@@ -62,8 +62,12 @@ type ProxyPool struct {
 	defaultScheme string
 	httpClient    *http.Client
 
-	entries []poolEntry
-	seen    map[string]struct{} // 池中或验证中
+	entries []poolEntry // 环形缓冲底层存储
+	head    int         // 队头下标
+	count   int         // 当前可用数量
+	seen    map[string]struct{}  // 池中或验证中
+	banned  map[string]time.Time // 冷却黑名单：proxyKey → 解禁时间
+	banTTL  time.Duration        // Remove 冷却时长；0=只删池内不冷却
 
 	linkCount  atomic.Int64
 	VerifyOK   atomic.Int64 // 验证成功累计数
@@ -90,6 +94,8 @@ func newPool() *ProxyPool {
 		verifyURL:     "https://httpbin.org/ip",
 		defaultScheme: "http",
 		seen:          make(map[string]struct{}),
+		banned:        make(map[string]time.Time),
+		banTTL:        5 * time.Minute,
 		httpClient:    &http.Client{Timeout: 15 * time.Second},
 	}
 	p.logEnabled.Store(true)
@@ -158,6 +164,18 @@ func (p *ProxyPool) SetTTL(sec int) {
 		p.ttlSec = 0
 	} else {
 		p.ttlSec = time.Duration(sec) * time.Second
+	}
+	p.mu.Unlock()
+}
+
+// SetBanTTL 设置 Remove 后的冷却秒数；默认 5 分钟。<=0 表示 Remove 只删池内、不冷却。
+func (p *ProxyPool) SetBanTTL(sec int) {
+	p.mu.Lock()
+	if sec <= 0 {
+		p.banTTL = 0
+		clear(p.banned)
+	} else {
+		p.banTTL = time.Duration(sec) * time.Second
 	}
 	p.mu.Unlock()
 }
@@ -243,6 +261,7 @@ func (p *ProxyPool) Close() {
 		return
 	}
 	p.closed = true
+	clear(p.banned)
 	close(p.closeCh)
 	p.cond.Broadcast()
 	p.mu.Unlock()
@@ -250,20 +269,94 @@ func (p *ProxyPool) Close() {
 }
 
 func (p *ProxyPool) purgeExpiredLocked(now time.Time) {
-	newList := p.entries[:0]
-	for _, item := range p.entries {
+	if p.count == 0 || len(p.entries) == 0 {
+		return
+	}
+	hasExpired := false
+	for i := 0; i < p.count; i++ {
+		item := p.entries[(p.head+i)%len(p.entries)]
+		if !item.expireAt.IsZero() && !now.Before(item.expireAt) {
+			hasExpired = true
+			break
+		}
+	}
+	if !hasExpired {
+		return
+	}
+	p.rebuildEntriesLocked(func(item poolEntry) bool {
 		if !item.expireAt.IsZero() && !now.Before(item.expireAt) {
 			delete(p.seen, proxyKey(item.proxy))
 			p.Expired.Add(1)
-			continue
+			return false
 		}
-		newList = append(newList, item)
+		return true
+	})
+}
+
+// rebuildEntriesLocked 按 filter 重建环形缓冲（filter 返回 false 表示丢弃）。
+func (p *ProxyPool) rebuildEntriesLocked(filter func(poolEntry) bool) {
+	if p.count == 0 || len(p.entries) == 0 {
+		p.head = 0
+		p.count = 0
+		return
 	}
-	p.entries = newList
+	tmp := make([]poolEntry, 0, p.count)
+	for i := 0; i < p.count; i++ {
+		item := p.entries[(p.head+i)%len(p.entries)]
+		if filter(item) {
+			tmp = append(tmp, item)
+		}
+	}
+	capN := len(p.entries)
+	if capN < len(tmp) {
+		capN = len(tmp)
+	}
+	if capN == 0 {
+		p.entries = nil
+		p.head = 0
+		p.count = 0
+		return
+	}
+	buf := make([]poolEntry, capN)
+	copy(buf, tmp)
+	p.entries = buf
+	p.head = 0
+	p.count = len(tmp)
 }
 
 func (p *ProxyPool) availableLocked() int {
-	return len(p.entries)
+	return p.count
+}
+
+func (p *ProxyPool) takeFrontLocked() (poolEntry, bool) {
+	if p.count == 0 || len(p.entries) == 0 {
+		return poolEntry{}, false
+	}
+	item := p.entries[p.head]
+	p.entries[p.head] = poolEntry{}
+	p.head++
+	if p.head >= len(p.entries) {
+		p.head = 0
+	}
+	p.count--
+	if p.count == 0 {
+		p.head = 0
+	}
+	return item, true
+}
+
+func (p *ProxyPool) growEntriesLocked() {
+	oldCap := len(p.entries)
+	newCap := oldCap * 2
+	if newCap == 0 {
+		newCap = 8
+	}
+	next := make([]poolEntry, newCap)
+	for i := 0; i < p.count; i++ {
+		next[i] = p.entries[(p.head+i)%oldCap]
+	}
+	p.entries = next
+	p.head = 0
 }
 
 func (p *ProxyPool) needRefillLocked() bool {
@@ -288,12 +381,10 @@ func (p *ProxyPool) GetProxy(waitTime int) (string, error) {
 			return "", ErrClosed
 		}
 		p.purgeExpiredLocked(time.Now())
-		if len(p.entries) > 0 {
-			item := p.entries[0]
-			p.entries = p.entries[1:]
+		if item, ok := p.takeFrontLocked(); ok {
 			delete(p.seen, proxyKey(item.proxy))
 			taken := p.getCount.Add(1)
-			remain := len(p.entries)
+			remain := p.availableLocked()
 			if p.needRefillLocked() {
 				p.notifyRefill()
 			}
@@ -326,7 +417,7 @@ func (p *ProxyPool) GetProxy(waitTime int) (string, error) {
 func (p *ProxyPool) Stats() ProxyStats {
 	p.mu.Lock()
 	p.purgeExpiredLocked(time.Now())
-	ok := int64(len(p.entries))
+	ok := int64(p.availableLocked())
 	p.mu.Unlock()
 	return ProxyStats{
 		LinkCount:  p.linkCount.Load(),
@@ -444,6 +535,9 @@ func (p *ProxyPool) fetchOnce(link, defaultScheme string, needVerify bool) error
 		if _, exists := p.seen[k]; exists {
 			continue
 		}
+		if p.isBannedLocked(k, time.Now()) {
+			continue
+		}
 		if p.closed {
 			closedHit = true
 			break
@@ -461,7 +555,7 @@ func (p *ProxyPool) fetchOnce(link, defaultScheme string, needVerify bool) error
 			p.enqueueLocked(proxy)
 		}
 	}
-	avail := len(p.entries)
+	avail := p.availableLocked()
 	p.mu.Unlock()
 
 	// 锁外投递验证任务，避免阻塞拉取协程期间其他读写。
@@ -503,12 +597,66 @@ func (p *ProxyPool) rollbackPending(proxies []string) {
 }
 
 func (p *ProxyPool) enqueueLocked(proxy string) {
+	now := time.Now()
+	if p.isBannedLocked(proxyKey(proxy), now) {
+		delete(p.seen, proxyKey(proxy))
+		return
+	}
 	expired := time.Time{}
 	if p.ttlSec > 0 {
-		expired = time.Now().Add(p.ttlSec)
+		expired = now.Add(p.ttlSec)
 	}
-	p.entries = append(p.entries, poolEntry{proxy: proxy, expireAt: expired})
+	if p.count == len(p.entries) {
+		p.growEntriesLocked()
+	}
+	idx := p.head + p.count
+	if capN := len(p.entries); capN > 0 {
+		idx %= capN
+	}
+	p.entries[idx] = poolEntry{proxy: proxy, expireAt: expired}
+	p.count++
 	p.cond.Broadcast()
+}
+
+// isBannedLocked 若仍在冷却期返回 true；已过期则清理 banned 条目。
+func (p *ProxyPool) isBannedLocked(key string, now time.Time) bool {
+	until, ok := p.banned[key]
+	if !ok {
+		return false
+	}
+	if !now.Before(until) {
+		delete(p.banned, key)
+		return false
+	}
+	return true
+}
+
+// Remove 从池中删除代理；若 banTTL>0 则写入冷却黑名单，防止短时间重新入池。
+func (p *ProxyPool) Remove(proxy string) {
+	proxy = strings.TrimSpace(proxy)
+	if proxy == "" {
+		return
+	}
+	k := proxyKey(proxy)
+	p.mu.Lock()
+	before := p.count
+	p.rebuildEntriesLocked(func(item poolEntry) bool {
+		return proxyKey(item.proxy) != k
+	})
+	removed := before != p.count
+	delete(p.seen, k)
+	banSec := 0
+	if p.banTTL > 0 {
+		p.banned[k] = time.Now().Add(p.banTTL)
+		banSec = int(p.banTTL / time.Second)
+	}
+	if removed && p.needRefillLocked() {
+		p.notifyRefill()
+	}
+	p.mu.Unlock()
+	if removed || banSec > 0 {
+		p.logInfow("移除代理", "proxy", proxy, "冷却秒", banSec)
+	}
 }
 
 func (p *ProxyPool) verifyLoop() {
@@ -524,7 +672,6 @@ func (p *ProxyPool) verifyLoop() {
 			p.mu.Lock()
 			timeout := p.verifyTimeout
 			url := p.verifyURL
-			alive := p.ttlSec
 			closed := p.closed
 			p.mu.Unlock()
 			if closed {
@@ -556,14 +703,9 @@ func (p *ProxyPool) verifyLoop() {
 				}
 				continue
 			}
-			expired := time.Time{}
-			if alive > 0 {
-				expired = time.Now().Add(alive)
-			}
-			p.entries = append(p.entries, poolEntry{proxy: proxy, expireAt: expired})
+			p.enqueueLocked(proxy)
 			p.VerifyOK.Add(1)
-			avail := len(p.entries)
-			p.cond.Broadcast()
+			avail := p.availableLocked()
 			if p.needRefillLocked() {
 				p.notifyRefill()
 			}

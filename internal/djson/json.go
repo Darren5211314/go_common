@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"strconv"
 	"strings"
 )
@@ -18,6 +19,10 @@ func parse(text string) (any, error) {
 	var root any
 	if err := decoder.Decode(&root); err != nil {
 		return nil, err
+	}
+	// 拒绝首个值之后的非空白垃圾（{"a":1}xxx）；仅空白则 EOF。
+	if _, err := decoder.Token(); err != io.EOF {
+		return nil, ErrInvalidJSON
 	}
 	return root, nil
 }

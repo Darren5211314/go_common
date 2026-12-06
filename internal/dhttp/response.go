@@ -9,6 +9,8 @@ import (
 type Response struct {
 	statusCode  int         // HTTP 状态码
 	body        []byte      // 响应体（最多 32MB）
+	bodyStr     string      // GetBody 惰性缓存
+	bodyStrOK   bool        // 是否已缓存（区分已缓存空串与未转换）
 	redirectURL string      // 仅 NoRedirect 时存 Location 头；跟随重定向时为空
 	setCookie   string      // 本次响应的 Set-Cookie
 	allCookie   string      // 合并后的完整 Cookie 串
@@ -26,12 +28,17 @@ func (r *Response) GetStatusCode() int {
 	return r.statusCode
 }
 
-// GetBody 返回响应体文本。
+// GetBody 返回响应体文本；首次转换后缓存，后续调用不再拷贝。
 func (r *Response) GetBody() string {
 	if r == nil {
 		return ""
 	}
-	return string(r.body)
+	if r.bodyStrOK {
+		return r.bodyStr
+	}
+	r.bodyStr = string(r.body)
+	r.bodyStrOK = true
+	return r.bodyStr
 }
 
 // GetBytes 返回响应体原始字节（不拷贝）。

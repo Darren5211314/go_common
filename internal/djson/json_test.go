@@ -14,6 +14,15 @@ func TestGetSetters(t *testing.T) {
 	if isValidJSON("{") {
 		t.Fatal("invalid json accepted")
 	}
+	if isValidJSON(`{"a":1}xxx`) {
+		t.Fatal("trailing junk should be invalid")
+	}
+	if isValidJSON(`[1]0`) {
+		t.Fatal("trailing value should be invalid")
+	}
+	if !isValidJSON(`{"a":1}  `) {
+		t.Fatal("trailing whitespace should remain valid")
+	}
 	if got := getText(text, "a.c"); got != "hi" {
 		t.Fatalf("GetString=%q", got)
 	}

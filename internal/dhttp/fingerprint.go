@@ -2,6 +2,7 @@ package dhttp
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -15,6 +16,14 @@ import (
 	"github.com/bogdanfinn/tls-client/profiles"
 	utls "github.com/bogdanfinn/utls"
 )
+
+// 指纹客户端缓存：同 profile+proxy+timeout+redirect 复用 TLS/H2 连接。
+var fingerprintClientCache sync.Map // key → *fpCacheEntry
+
+type fpCacheEntry struct {
+	mu     sync.Mutex
+	client tls_client.HttpClient
+}
 
 // ErrTLSProfile 表示 TLS 指纹名称未知或自定义参数非法。
 var ErrTLSProfile = errors.New("未知TLS指纹")
@@ -175,6 +184,63 @@ func newFingerprintClient(profile *TLSProfile, timeout time.Duration, proxy stri
 	return fingerprintDoer{client: client}, nil
 }
 
+func fingerprintCacheKey(profile *TLSProfile, timeout time.Duration, proxy string, noRedirect bool) string {
+	name := normalizeProfileName(profile.Name)
+	if name == "" {
+		name = defaultProfileName()
+	}
+	seconds := int(timeout.Seconds())
+	if seconds < 1 {
+		seconds = 10
+	}
+	return fmt.Sprintf("%s|%s|%d|%t|%t|%t|%t",
+		name, strings.TrimSpace(proxy), seconds, noRedirect,
+		profile.ForceHTTP1, profile.InsecureSkipVerify, profile.RandomExtensionOrder)
+}
+
+// cachedFingerprintClient 复用同配置的 tls-client；自定义 Spec 不缓存。
+// 每次 Do 前挂上本请求的 jar，并对同 key 串行化，避免 Cookie 串扰。
+func cachedFingerprintClient(profile *TLSProfile, timeout time.Duration, proxy string, jar *simpleJar, noRedirect bool) (doer, error) {
+	if profile != nil && profile.Spec != nil {
+		return newFingerprintClient(profile, timeout, proxy, jar, noRedirect)
+	}
+	key := fingerprintCacheKey(profile, timeout, proxy, noRedirect)
+	if cached, ok := fingerprintClientCache.Load(key); ok {
+		return cachedFingerprintDoer{entry: cached.(*fpCacheEntry), jar: jar}, nil
+	}
+	raw, err := newFingerprintClient(profile, timeout, proxy, jar, noRedirect)
+	if err != nil {
+		return nil, err
+	}
+	fp, ok := raw.(fingerprintDoer)
+	if !ok || fp.client == nil {
+		return raw, nil
+	}
+	entry := &fpCacheEntry{client: fp.client}
+	actual, loaded := fingerprintClientCache.LoadOrStore(key, entry)
+	if loaded {
+		// 竞态下已有缓存：关掉新建实例的空闲连接，改用已有。
+		fp.CloseIdleConnections()
+		return cachedFingerprintDoer{entry: actual.(*fpCacheEntry), jar: jar}, nil
+	}
+	return cachedFingerprintDoer{entry: entry, jar: jar}, nil
+}
+
+// cachedFingerprintDoer 在持锁下切换 CookieJar 再发请求，连接池仍属同一 HttpClient。
+type cachedFingerprintDoer struct {
+	entry *fpCacheEntry
+	jar   *simpleJar
+}
+
+func (d cachedFingerprintDoer) Do(req *http.Request) (*http.Response, error) {
+	d.entry.mu.Lock()
+	defer d.entry.mu.Unlock()
+	if d.jar != nil {
+		d.entry.client.SetCookieJar(fhttpJar{jar: d.jar})
+	}
+	return fingerprintDoer{client: d.entry.client}.Do(req)
+}
+
 // buildCustomProfile 以 Base 指纹为模板，覆盖 ClientHello 参数。
 func buildCustomProfile(spec *TLSSpec) (profiles.ClientProfile, error) {
 	baseName := normalizeProfileName(spec.Base)
@@ -274,8 +340,10 @@ func toSignatureSchemes(values []uint16) []utls.SignatureScheme {
 
 // simpleJar 全局 Cookie 容器：跨域保留，模拟爬虫常见行为。
 type simpleJar struct {
-	mu      sync.Mutex
-	cookies map[string]string
+	mu         sync.Mutex
+	cookies    map[string]string
+	incoming   map[string]string // 本次 SetCookies 写入（供会话 merge）
+	incomingDel []string         // 本次删除的键
 }
 
 // newSimpleJar 用已有 Cookie 串创建容器。
@@ -293,10 +361,32 @@ func (j *simpleJar) SetCookies(_ *url.URL, cookies []*http.Cookie) {
 		}
 		if cookie.MaxAge < 0 || cookie.Value == "" {
 			delete(j.cookies, cookie.Name)
+			if j.incoming != nil {
+				delete(j.incoming, cookie.Name)
+			}
+			j.incomingDel = append(j.incomingDel, cookie.Name)
 			continue
 		}
 		j.cookies[cookie.Name] = cookie.Value
+		if j.incoming == nil {
+			j.incoming = make(map[string]string)
+		}
+		j.incoming[cookie.Name] = cookie.Value
 	}
+}
+
+// takeIncoming 取出并清空本次 SetCookies 增量（供 Session 锁内 merge）。
+func (j *simpleJar) takeIncoming() (set map[string]string, del []string) {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	set = j.incoming
+	del = j.incomingDel
+	j.incoming = nil
+	j.incomingDel = nil
+	if set == nil {
+		set = map[string]string{}
+	}
+	return set, del
 }
 
 // Cookies 返回全部 Cookie（忽略域名与路径限制）。
@@ -325,6 +415,23 @@ func (j *simpleJar) String() string {
 // fingerprintDoer 把 tls-client（fhttp 类型）适配为 net/http Doer。
 type fingerprintDoer struct {
 	client tls_client.HttpClient
+}
+
+// CloseIdleConnections 关闭空闲连接，释放 tls-client 后台资源。
+func (d fingerprintDoer) CloseIdleConnections() {
+	if d.client != nil {
+		d.client.CloseIdleConnections()
+	}
+}
+
+// CloseIdle 若 Doer 支持 CloseIdleConnections 则调用（指纹客户端 / *http.Client）。
+func CloseIdle(d Doer) {
+	type idleCloser interface {
+		CloseIdleConnections()
+	}
+	if c, ok := d.(idleCloser); ok {
+		c.CloseIdleConnections()
+	}
 }
 
 // Do 把 net/http 请求转为 fhttp 请求发送，再把响应转回 net/http。

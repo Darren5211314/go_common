@@ -128,3 +128,35 @@ func TestPostNilTask(t *testing.T) {
 		t.Fatalf("want ErrNotStarted, got %v", err)
 	}
 }
+
+func TestStopFromTaskDoesNotDeadlock(t *testing.T) {
+	pool := newClient(2)
+	if err := pool.Start(); err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan struct{})
+	if err := pool.Post(func() {
+		pool.Stop() // 旧实现会在 taskWG.Wait 上永久阻塞
+		close(done)
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	select {
+	case <-done:
+	case <-time.After(3 * time.Second):
+		t.Fatal("任务内 Stop 死锁")
+	}
+
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if err := pool.Post(func() {}); errors.Is(err, ErrStopped) {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if err := pool.Post(func() {}); !errors.Is(err, ErrStopped) {
+		t.Fatalf("异步 Stop 后应拒绝投递，实际=%v", err)
+	}
+}

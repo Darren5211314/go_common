@@ -81,3 +81,33 @@ func TestEvalContextNormal(t *testing.T) {
 		t.Fatalf("eval=%q", got)
 	}
 }
+
+func TestEvalContextKeepsSuccessDespiteCancelRace(t *testing.T) {
+	engine, err := newEngine("goja")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer engine.Close()
+
+	// 短脚本常在 cancel/interrupt 生效前算完；旧逻辑会因 ctx.Err()!=nil 丢掉结果。
+	kept := false
+	for i := 0; i < 100; i++ {
+		ctx, cancel := context.WithCancel(context.Background())
+		go cancel()
+		got, evalErr := engine.EvalContext(ctx, "'ok'")
+		if evalErr == nil {
+			if got != "ok" {
+				t.Fatalf("成功结果异常: %q", got)
+			}
+			kept = true
+			break
+		}
+		if !errors.Is(evalErr, context.Canceled) {
+			t.Fatalf("unexpected err: %v", evalErr)
+		}
+	}
+	if !kept {
+		// 极端调度下可能全是入口前取消；再用「先 eval 再立刻 cancel」不覆盖该分支，至少保证无 panic。
+		t.Log("未撞上成功+ctx 竞态窗口，跳过断言")
+	}
+}

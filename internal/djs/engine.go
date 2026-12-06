@@ -1,4 +1,4 @@
-// Package djs 嵌入式 JS 引擎：默认 goja（免 CGO），可选 V8（需 CGO 且 -tags v8）。
+// Package djs 嵌入式 JS 引擎：默认 goja（免 CGO），可选 V8（需导入 jsv8 子模块）。
 package djs
 
 import (
@@ -52,7 +52,7 @@ type Engine struct {
 	name   string
 }
 
-// 新建引擎 按名称创建后端；空或 goja 用 goja；v8 需 CGO + -tags v8。
+// 新建引擎 按名称创建后端；空或 goja 用 goja；v8 需已 RegisterV8（通常空白导入 jsv8）。
 func newEngine(engineName string) (*Engine, error) {
 	name := strings.ToLower(strings.TrimSpace(engineName))
 	if name == "" {
@@ -173,13 +173,20 @@ func (e *Engine) EvalContext(ctx context.Context, code string) (string, error) {
 	impl.clearInterrupt()
 	e.mu.Unlock()
 
+	// 脚本已成功算出结果时，即使此时 ctx 刚好取消也不丢结果。
+	if evalErr == nil {
+		if permanent.Load() {
+			e.Close()
+		}
+		return result, nil
+	}
 	if ctxErr := ctx.Err(); ctxErr != nil {
 		if permanent.Load() {
 			e.Close()
 		}
 		return "", ctxErr
 	}
-	return result, evalErr
+	return "", evalErr
 }
 
 // EvalFile 读取文件并执行。

@@ -6,7 +6,7 @@
 
 - Go 1.26（本机 SDK：`D:\DevAPP\Go\SDK\1.26.10`）
 - Module：`gitee.com/darren8/go-private-modules`（根包名仍为 `darren`，调用 `darren.Log.Info` / `darren.IP` 等）。
-- 即使业务只用 goja，`go.mod` 仍会拉取 `rogchap.com/v8go`（含预编译库，体积大）。Windows 上勿启用 V8；后续可再拆成 opt-in build tag / 子模块。
+- 默认只用 goja，根 `go.mod` **不含** `v8go`。需要 V8 时另加子模块 `gitee.com/darren8/go-private-modules/jsv8`（会拉取预编译 libv8；仅 Linux/macOS + CGO）。
 
 ## 调用示例
 
@@ -64,13 +64,14 @@ func main() {
 - `Sleep(毫秒)`：阻塞当前协程；`<=0` 立即返回。
 - **File**：`Size(路径, 单位)`（B/KB/MB/GB/TB，1024 进制）；`Delete` / `Trash`（Windows + Linux Trash）；`Move` / `Copy` / `Rename`；`Ext`（含点）；`Exists` / `DirExists`；`Mkdir(路径)`；`ExeDir()`；`Name(路径, 带扩展名)`；`SaveText(路径, 分隔符, 覆盖, ...内容)`（空分隔符默认 `----`，仅同次字段拼接；自动建父目录；`覆盖=false` 追加且记录间换行/行末补 `\n`，`true` 覆盖；同文件并发写需自行加锁）。
 - **加解密**：模式写进方法名（`EncryptCBC` / `EncryptECB` / `EncryptGCM`）；每个方法一套签名，`Fmt`/`Padding` 传空串用默认：密钥/IV=`UTF8`、密文=`Base64`、填充=`PKCS7`（对齐 CryptoJS）。可用 `Hex`/`Base64`/`UTF8`/`Upper` 与 `PKCS7`/`Zero`/`None`。RSA 默认 Base64，密钥支持 PEM 或裸 SPKI；`NormalizeKey` 可单独规范化。`Hash.MD5(data, outFmt)` 空=小写 hex，大写用 `darren.Upper`。HMAC：`(data, key, keyFmt, outFmt)`，空=UTF8+Hex。国密：`Hash.SM3`、`SM4`、`SM2`（SM2 仍为 hex）。依赖 `github.com/emmansun/gmsm`。
-- **JSON**：路径用点号，数组下标为数字段（`data.user.name`、`data.tags.0`）。取值找不到返回空/`0`/`false`；`SetString`/`SetInt`/… 返回新字符串并自动创建中间节点；`Compact` / `Pretty` 非法返回空串。
+- **JSON**：路径用点号，数组下标为数字段（`data.user.name`、`data.tags.0`）。取值找不到返回空/`0`/`false`；`SetString`/`SetInt`/… 返回新字符串并自动创建中间节点；`Compact` / `Pretty` 非法返回空串。拒绝首个值后的非空白尾部垃圾（`{"a":1}xxx` 非法）。
 - **QR**：`Generate` 返回 PNG Base64；`GenerateFile` 写 PNG；`ParseFile` / `ParseBase64` 读回文本。边长 `<=0` 默认 256；纠错固定 Medium。依赖 `skip2/go-qrcode`、`makiuchi-d/gozxing`。
 - **IP**：`Random` / `Valid` / `Version` / `IsPrivate` / `IsLoopback` / `Local`（网卡局域网）/ `Public(接口) (string, error)`（按编号单源；1=3322 2=gdt 3=qq-checktime 4=pconline 5=ipinfo 6=icanhazip-v4 7=126 8=httpbin 9=ip-api 10=ipip 11=qq-ip2city 12=icanhazip 13=api64-ipify）；地区查询 `LoadDefaultDB()`（`data/ip2region_v4.xdb`）或 `LoadDB(路径)`，再 `Get(ip)`。依赖 `lionsoul2014/ip2region`。
-- **Proxy**：`池 := Proxy.Create()`；`SetProxy` / `SetPoolNum` / `SetVerify` / `SetVerifyTimeout` / `SetTTL` / `SetVerifyWorkers` / `SetGetInterval` / `SetVerifyURL` / `SetProxyType` / `SetLog`；`Start` 后 `GetProxy(waitTime)`（`-1` 无限等，`>=0` 超时秒）；`Stats()`（`LinkCount`/`PoolCount`/`GetCount`/`VerifyOK`/`VerifyFail`/`Verifying`/`Expired`）；`Close`。默认打运行日志，`SetLog(false)` 关闭。
+- **Proxy**：`池 := Proxy.Create()`；`SetProxy` / `SetPoolNum` / `SetVerify` / `SetVerifyTimeout` / `SetTTL` / `SetBanTTL` / `SetVerifyWorkers` / `SetGetInterval` / `SetVerifyURL` / `SetProxyType` / `SetLog`；`Start` 后 `GetProxy(waitTime)`（`-1` 无限等，`>=0` 超时秒）；`Remove(proxy)`（删池内项并默认冷却 5 分钟，`SetBanTTL(0)` 关闭冷却）；`Stats()`（`LinkCount`/`PoolCount`/`GetCount`/`VerifyOK`/`VerifyFail`/`Verifying`/`Expired`）；`Close`。HTTP `ProxyViaPool` 失败会自动 `Remove`。默认打运行日志，`SetLog(false)` 关闭。
 - **Thread**：`Thread.Create(最大线程数)` → `Start`；`Post`（无返回，爬虫常用）/ `PostTask`（可 `Wait` 结果）；`Pause`/`Resume`；`SetMaxWorkers` 动态扩缩；`Stop` 排空 / `ForceStop` 丢弃排队。
-- **HTTP**：`HTTP.Send` / `HTTP.NewSession` / `HTTP.SetProxyPool`。`ProxyMode`：`ProxyDirect` / `ProxyViaPool` / `ProxyManual`（或兼容 `UseProxy`/`Proxy`）。直连全程本地；`ViaPool` 必须从池取（`Session` 粘性，重试换新池 IP）；`Manual` 指定 `Proxy`（重试仍用同一 IP，不回落池）。`MaxRetries`/`Timeout` 默认 3 / 10s。响应含 `GetUseProxy` 等。
-- **JS**：`引擎, _ := JS.Create("goja")`（或 `"v8"`）；`SetVar` / `Eval` / `EvalFile` / `GetString`/`GetInt`/`GetFloat`/`GetBool` / `Close`。单实例内部加锁可并发调用（串行）；高并发请每协程一个引擎。默认 goja（免 CGO，Win/Linux 均可）。V8 依赖 `rogchap.com/v8go`，**仅 Linux/macOS + CGO**；Windows 上请用 goja。注意：当前 `go.mod` 硬依赖 v8go，即使用 goja 也会下载该依赖。
+- **HTTP**：`HTTP.Send` / `HTTP.NewSession` / `HTTP.SetProxyPool`。`ProxyMode`：`ProxyDirect` / `ProxyViaPool` / `ProxyManual`（或兼容 `UseProxy`/`Proxy`）。直连全程本地；`ViaPool` 必须从池取（`Session` 粘性，重试换新池 IP）；`Manual` 指定 `Proxy`（重试仍用同一 IP，不回落池）。`MaxRetries`/`Timeout` 默认 3 / 10s；失败重试默认指数退避（`RetryBackoffMs`：0=200ms 基数，`<0`=零间隔），父 `Context` 取消/超时不再重试。`OnProgress` 可实时看取 IP / 第几次 / 重试原因（`HTTPRequestProgress`：`Phase`/`Proxy`/`ProxyWaitMs`/`ElapsedMs`/`StatusCode`）。Session Cookie 自动写回为锁内 merge（并发不整表互盖）；`SetCookie` 仍整表覆盖。响应含 `GetUseProxy` 等。指纹客户端（tls-client）每次请求/下载结束后 `CloseIdleConnections`，避免连接池泄漏。
+- **Download**：`Download.File(url, path, opts)` 支持 Resume（`.part` + `.part.meta`）、Concurrency、LimitKBps、Progress、Proxy、Fingerprint。仅当 meta `complete=true` 且 size 一致才把满尺寸 `.part` 当完成；残缺 Truncate 文件会清掉重下。
+- **JS**：`引擎, _ := JS.Create("goja")`（默认，免 CGO）。要用 V8：`go get gitee.com/darren8/go-private-modules/jsv8`，再 `import _ "…/jsv8"` 后 `JS.Create("v8")`（Linux/macOS + CGO；Windows 请用 goja）。`SetVar` / `Eval` / `EvalFile` / `GetString`/`GetInt`/`GetFloat`/`GetBool` / `Close`。
 - **Sync**：`Sync.NewMutex`（`Lock`/`Unlock`/`TryLock`）；`NewRWMutex`（`RLock`/`RUnlock`/`Lock`/`Unlock`/`TryRLock`/`TryLock`）；`NewAtomicInt` / `NewAtomicIntValue`（`Add`/`Sub`/`Get`/`Set`/`CompareAndSwap`）。
 - **Codec**：`URLEncode`/`URLDecode`（query，空格 `%20`）；`GetParam(url, key)` 取查询参数；`NewQuery().SetDefault(key, val, def)`（空串/整数`<=0` 视为空，用 def，最终仍空则跳过）；`Base64Encode`/`Base64Decode`；`Base64URLEncode`/`Base64URLDecode`（RawURL）；`HexEncode`/`HexDecode`（小写）；`IsUTF8`；`ToGBK`/`FromGBK`（返回 `error`）。解码/取值失败返回空串。
 - 命名空间对象一般不保存可变全局状态（`IP.LoadDB` / `LoadDefaultDB`、`Proxy`/`Thread`/`HTTP`/`JS`/`Sync` 实例除外）。
@@ -96,7 +97,8 @@ internal/dip                      IP 工具 / ip2region 实现与测试
 internal/dproxy                   代理池实现与测试
 internal/dthread                  线程池实现与测试
 internal/dhttp                    HTTP 客户端 / 会话实现与测试
-internal/djs                      JS 引擎（goja / 可选 V8）
+internal/djs                      JS 引擎（默认 goja；V8 经 RegisterV8）
+jsv8                              可选 V8 子模块（独立 go.mod，依赖 v8go）
 internal/dsync                    互斥锁 / 读写锁 / 原子计数
 internal/dcodec                   URL / Base64 / Hex / UTF-8 / GBK
 ```
@@ -116,7 +118,7 @@ Windows / Linux 专有 API 用 `xxx_windows.go`、`xxx_linux.go` 拆分；文本
 ## 在其他项目中引用
 
 ```
-go get gitee.com/darren8/go-private-modules@v0.2.16
+go get gitee.com/darren8/go-private-modules@v0.2.17
 ```
 
 ```go

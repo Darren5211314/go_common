@@ -16,6 +16,8 @@ import (
 var (
 	directOnce    sync.Once
 	directTripper *http.Transport
+
+	proxyTransportCache sync.Map // proxyURL → *http.Transport
 )
 
 // 取直连传输 返回可 KeepAlive 复用的共享 Transport（无代理）。
@@ -34,11 +36,39 @@ func directTransport() *http.Transport {
 	return directTripper
 }
 
-// 新建代理传输 为指定代理新建传输（禁用 KeepAlive，避免串代理粘连）。
+// 取代理传输：按代理 URL 缓存并可 KeepAlive，避免同代理每次 TCP/TLS 全握手。
+// 不同代理使用不同 Transport，不会串代理粘连。
+func proxyTransport(proxyURL string) (*http.Transport, error) {
+	proxyURL = strings.TrimSpace(proxyURL)
+	if proxyURL == "" {
+		return nil, fmt.Errorf("代理URL为空")
+	}
+	if cached, ok := proxyTransportCache.Load(proxyURL); ok {
+		return cached.(*http.Transport), nil
+	}
+	transport, err := newProxyTransport(proxyURL)
+	if err != nil {
+		return nil, err
+	}
+	actual, loaded := proxyTransportCache.LoadOrStore(proxyURL, transport)
+	if loaded {
+		// 竞态下已有缓存：关掉刚建的，用已有的。
+		transport.CloseIdleConnections()
+		return actual.(*http.Transport), nil
+	}
+	return transport, nil
+}
+
+// 新建代理传输（供缓存未命中时调用）。
 func newProxyTransport(proxyURL string) (*http.Transport, error) {
 	transport := &http.Transport{
-		DisableKeepAlives: true,
-		Proxy:             nil,
+		DisableKeepAlives:     false,
+		MaxIdleConns:          100,
+		MaxIdleConnsPerHost:   10,
+		IdleConnTimeout:       90 * time.Second,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+		Proxy:                 nil,
 	}
 	proxyURL = strings.TrimSpace(proxyURL)
 	if proxyURL == "" {

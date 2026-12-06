@@ -66,6 +66,7 @@ func Download(rawURL, path string, opts Options) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	defer dhttp.CloseIdle(doer)
 
 	limiter := newLimiter(opts.LimitKBps)
 	info, err := probe(doer, rawURL, opts.Headers, retries)
@@ -81,11 +82,17 @@ func Download(rawURL, path string, opts Options) (*Result, error) {
 		}
 	}
 	if info.size >= 0 && resumeFrom >= info.size {
-		// 已下载完整，直接转为正式文件。
-		if err := os.Rename(partPath, target); err != nil {
-			return nil, err
+		if isPartComplete(partPath, info.size) {
+			// 已下载完整且有完成标记，直接转为正式文件。
+			if err := os.Rename(partPath, target); err != nil {
+				return nil, err
+			}
+			removePartMeta(partPath)
+			return &Result{Path: target, Size: info.size, ContentType: info.contentType, Resumed: true}, nil
 		}
-		return &Result{Path: target, Size: info.size, ContentType: info.contentType, Resumed: true}, nil
+		// Truncate 满尺寸但未完成：清掉残缺 .part，避免静默坏文件。
+		clearIncompletePart(partPath)
+		resumeFrom = 0
 	}
 	if resumeFrom > 0 && !info.rangeOK {
 		resumeFrom = 0
@@ -109,9 +116,13 @@ func Download(rawURL, path string, opts Options) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
+	if info.size >= 0 {
+		_ = writePartMeta(partPath, info.size, true)
+	}
 	if err := os.Rename(partPath, target); err != nil {
 		return nil, err
 	}
+	removePartMeta(partPath)
 	return result, nil
 }
 
@@ -278,6 +289,10 @@ func downloadChunks(doer dhttp.Doer, rawURL, partPath string, info *remoteInfo, 
 		}
 	}
 	if err = file.Truncate(info.size); err != nil {
+		return err
+	}
+	// Truncate 后 Size 已是完整值；标记未完成，防止失败后续传误判成功。
+	if err = writePartMeta(partPath, info.size, false); err != nil {
 		return err
 	}
 

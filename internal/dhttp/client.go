@@ -37,6 +37,33 @@ type proxyPool interface {
 	GetProxy(waitTime int) (string, error)
 }
 
+// proxyRemover 可选接口：池失败时拉黑刚连不上的代理。
+type proxyRemover interface {
+	Remove(proxy string)
+}
+
+func removePoolProxy(pool proxyPool, proxy string) {
+	if pool == nil || strings.TrimSpace(proxy) == "" {
+		return
+	}
+	if r, ok := pool.(proxyRemover); ok {
+		r.Remove(proxy)
+	}
+}
+
+// RequestProgress 单次 Send 过程进度（供 OnProgress）。
+type RequestProgress struct {
+	Attempt     int    // 当前第几次（从 1）
+	MaxAttempts int    // 本次最大尝试次数
+	Phase       string // get_proxy | send | retry | done
+	Proxy       string // 当前代理 URL；直连为空
+	Err         string // 失败/重试原因；无则为空
+	Msg         string // 简短说明，便于直接打日志
+	ProxyWaitMs int64  // 本次取代理等待耗时；未真正 GetProxy 则为 0
+	StatusCode  int    // send 失败带响应、retry、done 时填；否则 0
+	ElapsedMs   int64  // 本次 doOnce 耗时；get_proxy 阶段为 0
+}
+
 // SendOptions 可选请求参数；未填字段用零值默认。
 type SendOptions struct {
 	Context          context.Context   // 控制请求生命周期；nil=context.Background()
@@ -48,9 +75,11 @@ type SendOptions struct {
 	ProxyMode        string            // 显式代理模式：direct / pool / manual（常量 ProxyDirect/ProxyViaPool/ProxyManual）
 	Proxy            string            // 手动代理 URL；ProxyMode=manual 时必填。默认 ""
 	MaxRetries       int               // 最大尝试次数（含首次）；<=0 用内置默认 3；=1 表示不重试。默认 0→3
+	RetryBackoffMs   int               // 重试基数毫秒（指数退避，封顶 2s）；0=默认 200；<0=零间隔
 	Timeout          int               // 超时秒；<=0 用内置默认 10。默认 0→10
 	CloseMergeCookie bool              // false=自动合并 Cookie；true=关闭合并。默认 false
 	Fingerprint      any               // TLS 指纹；nil/""=普通 net/http；string=内置名；*TLSProfile=自定义
+	OnProgress       func(RequestProgress) // 可 nil；回调内勿做耗时阻塞
 }
 
 // Client HTTP 客户端；零值不可用，请通过 HTTP 命名空间或 NewSession 获取。
@@ -128,6 +157,26 @@ func (s *Session) SetCookie(raw string) {
 	s.Cookie = parsed
 }
 
+// StickyProxy 返回 Session 在 ProxyViaPool 成功后绑定的粘性代理；未绑定为空。
+func (s *Session) StickyProxy() string {
+	if s == nil {
+		return ""
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.stickyProxy
+}
+
+// ClearStickyProxy 清除粘性代理；下次 ProxyViaPool 请求会重新从池取 IP（并发出 get_proxy 进度）。
+func (s *Session) ClearStickyProxy() {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.stickyProxy = ""
+	s.mu.Unlock()
+}
+
 // Send 单次请求（无会话粘性；Pool 模式每次从池取，不持久粘性）。
 func (c *Client) Send(method, url string, opts ...SendOptions) (*Response, error) {
 	return c.sendInternal(nil, method, url, normalizeOptions(opts))
@@ -138,6 +187,49 @@ func (c *Client) SendContext(ctx context.Context, method, url string, opts ...Se
 	options := normalizeOptions(opts)
 	options.Context = ctx
 	return c.sendInternal(nil, method, url, options)
+}
+
+func emitProgress(cb func(RequestProgress), p RequestProgress) {
+	if cb == nil {
+		return
+	}
+	cb(p)
+}
+
+func errText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
+func respStatus(resp *Response) int {
+	if resp == nil {
+		return 0
+	}
+	return resp.statusCode
+}
+
+func respElapsed(resp *Response) int64 {
+	if resp == nil {
+		return 0
+	}
+	return resp.elapsedMs
+}
+
+func willFetchPoolProxy(session *Session, mode, curProxy string) bool {
+	if mode != ProxyViaPool || curProxy != "" {
+		return false
+	}
+	if session != nil {
+		session.mu.Lock()
+		sticky := session.stickyProxy
+		session.mu.Unlock()
+		if sticky != "" {
+			return false
+		}
+	}
+	return true
 }
 
 func (c *Client) sendInternal(session *Session, method, url string, opts SendOptions) (*Response, error) {
@@ -175,22 +267,69 @@ func (c *Client) sendInternal(session *Session, method, url string, opts SendOpt
 	}
 	timeout := time.Duration(timeoutSec) * time.Second
 	mergeCookie := !opts.CloseMergeCookie
+	onProg := opts.OnProgress
 
 	var lastErr error
 	var lastResp *Response
 	curProxy := ""
 
 	for attempt := 1; attempt <= maxAttempts; attempt++ {
-		selected, fromManual, pickErr := c.pickProxy(session, mode, manualProxy, pool, curProxy, timeoutSec)
+		if err := ctx.Err(); err != nil {
+			lastErr = err
+			emitProgress(onProg, RequestProgress{
+				Attempt: attempt, MaxAttempts: maxAttempts,
+				Phase: "done", Err: errText(err), Msg: "上下文已取消",
+			})
+			break
+		}
+
+		fetching := willFetchPoolProxy(session, mode, curProxy)
+		if fetching {
+			emitProgress(onProg, RequestProgress{
+				Attempt: attempt, MaxAttempts: maxAttempts,
+				Phase: "get_proxy", Msg: "正在获取代理",
+			})
+		}
+
+		selected, fromManual, proxyWaitMs, pickErr := c.pickProxy(session, mode, manualProxy, pool, curProxy, timeoutSec)
 		if pickErr != nil {
 			lastErr = pickErr
-			// 配置性错误重试也不会恢复，直接结束
-			if errors.Is(pickErr, ErrProxyRequired) || errors.Is(pickErr, ErrProxyAddrEmpty) {
+			fatalPick := errors.Is(pickErr, ErrProxyRequired) || errors.Is(pickErr, ErrProxyAddrEmpty)
+			if fatalPick || attempt >= maxAttempts || ctx.Err() != nil {
+				emitProgress(onProg, RequestProgress{
+					Attempt: attempt, MaxAttempts: maxAttempts,
+					Phase: "done", Err: errText(pickErr), Msg: "取代理失败",
+					ProxyWaitMs: proxyWaitMs,
+				})
+				break
+			}
+			emitProgress(onProg, RequestProgress{
+				Attempt: attempt, MaxAttempts: maxAttempts,
+				Phase: "retry", Err: errText(pickErr), Msg: "取代理失败，将重试",
+				ProxyWaitMs: proxyWaitMs,
+			})
+			if waitErr := waitBeforeRetry(ctx, attempt, opts.RetryBackoffMs); waitErr != nil {
+				lastErr = waitErr
+				emitProgress(onProg, RequestProgress{
+					Attempt: attempt, MaxAttempts: maxAttempts,
+					Phase: "done", Err: errText(waitErr), Msg: "上下文已取消",
+					ProxyWaitMs: proxyWaitMs,
+				})
 				break
 			}
 			continue
 		}
 		curProxy = selected
+
+		sendMsg := "直连请求"
+		if selected != "" {
+			sendMsg = "代理请求"
+		}
+		emitProgress(onProg, RequestProgress{
+			Attempt: attempt, MaxAttempts: maxAttempts,
+			Phase: "send", Proxy: selected, Msg: sendMsg,
+			ProxyWaitMs: proxyWaitMs,
+		})
 
 		resp, err := c.doOnce(ctx, session, method, url, opts, timeout, mergeCookie, selected)
 		lastResp = resp
@@ -203,12 +342,52 @@ func (c *Client) sendInternal(session *Session, method, url string, opts SendOpt
 				session.stickyProxy = selected
 				session.mu.Unlock()
 			}
+			emitProgress(onProg, RequestProgress{
+				Attempt: attempt, MaxAttempts: maxAttempts,
+				Phase: "done", Proxy: selected, Msg: "请求成功",
+				ProxyWaitMs: proxyWaitMs,
+				StatusCode:  respStatus(resp),
+				ElapsedMs:   respElapsed(resp),
+			})
 			return resp, nil
 		}
 
-		if !isRetryable(err, resp) || attempt >= maxAttempts {
+		// 池代理失败：拉黑，避免立刻再取到同一坏 IP。
+		if mode == ProxyViaPool {
+			removePoolProxy(pool, selected)
+		}
+
+		if !isRetryable(err, resp, ctx) || attempt >= maxAttempts {
+			emitProgress(onProg, RequestProgress{
+				Attempt: attempt, MaxAttempts: maxAttempts,
+				Phase: "done", Proxy: selected, Err: errText(err), Msg: "请求失败",
+				ProxyWaitMs: proxyWaitMs,
+				StatusCode:  respStatus(resp),
+				ElapsedMs:   respElapsed(resp),
+			})
 			break
 		}
+
+		emitProgress(onProg, RequestProgress{
+			Attempt: attempt, MaxAttempts: maxAttempts,
+			Phase: "retry", Proxy: selected, Err: errText(err), Msg: "请求失败，将重试",
+			ProxyWaitMs: proxyWaitMs,
+			StatusCode:  respStatus(resp),
+			ElapsedMs:   respElapsed(resp),
+		})
+
+		if waitErr := waitBeforeRetry(ctx, attempt, opts.RetryBackoffMs); waitErr != nil {
+			lastErr = waitErr
+			emitProgress(onProg, RequestProgress{
+				Attempt: attempt, MaxAttempts: maxAttempts,
+				Phase: "done", Proxy: selected, Err: errText(waitErr), Msg: "上下文已取消",
+				ProxyWaitMs: proxyWaitMs,
+				StatusCode:  respStatus(resp),
+				ElapsedMs:   respElapsed(resp),
+			})
+			break
+		}
+
 		if mode == ProxyManual || fromManual {
 			// 指定代理失败重试：仍用同一手动 IP
 			curProxy = manualProxy
@@ -253,43 +432,49 @@ func resolveProxyMode(opts SendOptions) string {
 	return ProxyViaPool
 }
 
-// 选择代理 返回 (代理URL, 是否来自手动, error)。
-func (c *Client) pickProxy(session *Session, mode, manualProxy string, pool proxyPool, curProxy string, timeoutSec int) (string, bool, error) {
+// pickProxy 选择代理，返回 (代理URL, 是否来自手动, GetProxy 等待毫秒, error)。
+// waitMs 仅在真正调用池 GetProxy 时非 0（sticky/curProxy 命中为 0）。
+func (c *Client) pickProxy(session *Session, mode, manualProxy string, pool proxyPool, curProxy string, timeoutSec int) (string, bool, int64, error) {
 	switch mode {
 	case ProxyDirect:
-		return "", false, nil
+		return "", false, 0, nil
 	case ProxyManual:
-		return manualProxy, true, nil
+		return manualProxy, true, 0, nil
 	case ProxyViaPool:
 		// 本轮已选定（重试循环里 Direct 不会走到这；Manual 已返回）
 		if curProxy != "" {
-			return curProxy, false, nil
+			return curProxy, false, 0, nil
 		}
 		if session != nil {
 			session.mu.Lock()
 			sticky := session.stickyProxy
 			session.mu.Unlock()
 			if sticky != "" {
-				return sticky, false, nil
+				return sticky, false, 0, nil
 			}
 		}
 		if pool == nil {
-			return "", false, ErrProxyRequired
+			return "", false, 0, ErrProxyRequired
 		}
 		wait := timeoutSec
 		if wait <= 0 {
 			wait = 5
 		}
+		start := time.Now()
 		got, err := pool.GetProxy(wait)
+		waitMs := time.Since(start).Milliseconds()
+		if waitMs <= 0 {
+			waitMs = 1
+		}
 		if err != nil {
-			return "", false, err
+			return "", false, waitMs, err
 		}
 		if got == "" {
-			return "", false, ErrProxyRequired
+			return "", false, waitMs, ErrProxyRequired
 		}
-		return got, false, nil
+		return got, false, waitMs, nil
 	default:
-		return "", false, ErrProxyRequired
+		return "", false, 0, ErrProxyRequired
 	}
 }
 
@@ -319,6 +504,7 @@ func (c *Client) doOnce(ctx context.Context, session *Session, method, url strin
 	}
 	cookieStr := cookieMapToString(merged)
 	jar := cloneCookieMap(merged) // 跟随重定向过程中累积（已过滤空值）
+	setAccum := make(map[string]string) // 仅本次响应链 Set-Cookie，供会话 merge
 
 	fpProfile, err := normalizeTLSProfile(opts.Fingerprint)
 	if err != nil {
@@ -330,21 +516,22 @@ func (c *Client) doOnce(ctx context.Context, session *Session, method, url strin
 
 	if fpProfile != nil {
 		fpJar = newSimpleJar(cookieStr)
-		fpClient, err := newFingerprintClient(fpProfile, timeout, proxy, fpJar, opts.NoRedirect)
+		fpClient, err := cachedFingerprintClient(fpProfile, timeout, proxy, fpJar, opts.NoRedirect)
 		if err != nil {
 			return nil, err
 		}
 		client = fpClient
+		// 缓存客户端勿 CloseIdle：连接池需跨请求复用。
 	} else {
 		var transport http.RoundTripper
 		if strings.TrimSpace(proxy) == "" {
 			transport = directTransport()
 		} else {
-			proxyTransport, err := newProxyTransport(proxy)
+			tripper, err := proxyTransport(proxy)
 			if err != nil {
 				return nil, err
 			}
-			transport = proxyTransport
+			transport = tripper
 		}
 
 		if !opts.NoRedirect {
@@ -357,8 +544,10 @@ func (c *Client) doOnce(ctx context.Context, session *Session, method, url strin
 				jarMu.Unlock()
 				resp, err := base.RoundTrip(req)
 				if resp != nil {
+					got := cookiesFromResponse(resp.Header)
 					jarMu.Lock()
-					jar = mergeCookieMaps(jar, cookiesFromResponse(resp.Header))
+					jar = mergeCookieMaps(jar, got)
+					mergeCookies(setAccum, got)
 					jarMu.Unlock()
 				}
 				return resp, err
@@ -401,6 +590,11 @@ func (c *Client) doOnce(ctx context.Context, session *Session, method, url strin
 		return nil, err
 	}
 	for k, value := range opts.Headers {
+		if strings.EqualFold(k, "Host") {
+			// Go 写请求使用 req.Host，Header 里的 Host 会被忽略。
+			req.Host = value
+			continue
+		}
 		req.Header.Set(k, value)
 	}
 	if contentType != "" && req.Header.Get("Content-Type") == "" {
@@ -446,14 +640,33 @@ func (c *Client) doOnce(ctx context.Context, session *Session, method, url strin
 		case opts.NoRedirect:
 			all = cloneCookieMap(merged)
 			mergeCookies(all, setCookieMap)
+			mergeCookies(setAccum, setCookieMap)
 		default:
 			jarMu.Lock()
 			all = jar
 			jarMu.Unlock()
 		}
 		if session != nil {
+			toMerge := cloneCookieMap(reqCookies)
+			var dels []string
+			if fpJar != nil {
+				set, del := fpJar.takeIncoming()
+				mergeCookies(toMerge, set)
+				dels = del
+			} else {
+				jarMu.Lock()
+				mergeCookies(toMerge, setAccum)
+				jarMu.Unlock()
+			}
 			session.mu.Lock()
-			session.Cookie = all
+			if session.Cookie == nil {
+				session.Cookie = make(map[string]string)
+			}
+			mergeCookies(session.Cookie, toMerge)
+			for _, k := range dels {
+				delete(session.Cookie, k)
+			}
+			all = cloneCookieMap(session.Cookie)
 			session.mu.Unlock()
 		}
 	}
@@ -513,8 +726,15 @@ func isRetryableStatus(code int) bool {
 	return code == 502 || code == 503 || code == 504
 }
 
-func isRetryable(err error, resp *Response) bool {
+func isRetryable(err error, resp *Response, ctx context.Context) bool {
 	if err == nil {
+		return false
+	}
+	// 父上下文已取消/超时：不再重试（避免 deadline exceeded 关键字误伤）。
+	if ctx != nil && ctx.Err() != nil {
+		return false
+	}
+	if errors.Is(err, context.Canceled) {
 		return false
 	}
 	if resp != nil && isRetryableStatus(resp.statusCode) {
@@ -537,4 +757,48 @@ func isRetryable(err error, resp *Response) bool {
 		return netErr.Timeout() || netErr.Temporary()
 	}
 	return false
+}
+
+// retryDelay 计算第 attempt 次失败后的等待时长（指数退避，封顶 2s）。
+// backoffMs：0=默认 200；<0=零间隔；>0=基数毫秒。
+func retryDelay(attempt, backoffMs int) time.Duration {
+	if backoffMs < 0 {
+		return 0
+	}
+	base := backoffMs
+	if base == 0 {
+		base = 200
+	}
+	shift := attempt - 1
+	if shift < 0 {
+		shift = 0
+	}
+	if shift > 4 {
+		shift = 4
+	}
+	d := time.Duration(base) * time.Millisecond << uint(shift)
+	const maxDelay = 2 * time.Second
+	if d > maxDelay {
+		return maxDelay
+	}
+	return d
+}
+
+// waitBeforeRetry 在重试前等待；父 ctx 取消则立即返回。
+func waitBeforeRetry(ctx context.Context, attempt, backoffMs int) error {
+	d := retryDelay(attempt, backoffMs)
+	if d <= 0 {
+		if ctx != nil {
+			return ctx.Err()
+		}
+		return nil
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
 }

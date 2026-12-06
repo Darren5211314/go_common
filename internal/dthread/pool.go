@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"runtime"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -112,6 +113,7 @@ type ThreadPool struct {
 	taskCanceled context.CancelFunc
 
 	workerWait sync.WaitGroup
+	workerGIDs sync.Map // worker goroutine id → struct{}，用于检测任务内 Stop 死锁
 
 	Submitted atomic.Int64 // 累计投递任务数
 	Completed atomic.Int64 // 累计完成任务数
@@ -336,6 +338,7 @@ func (p *ThreadPool) signalWorkersAndWait() {
 }
 
 // Stop 拒绝新投递，排空队列并等待执行中结束。
+// 若在池内任务中调用，则异步收尾，避免 taskWG 自我等待死锁。
 func (p *ThreadPool) Stop() {
 	p.mu.Lock()
 	if !p.started || p.stopped {
@@ -349,12 +352,11 @@ func (p *ThreadPool) Stop() {
 	p.pauseCond.Broadcast()
 	p.mu.Unlock()
 
-	// 队列由 worker 正常消费，taskWG 归零即全部完成（不再轮询）。
-	p.taskWG.Wait()
-	p.signalWorkersAndWait()
+	p.finishStop(p.fromWorker())
 }
 
 // ForceStop 拒绝新投递，丢弃排队任务，等待当前执行中结束。
+// 若在池内任务中调用，则异步收尾，避免 taskWG 自我等待死锁。
 func (p *ThreadPool) ForceStop() {
 	p.mu.Lock()
 	if !p.started || p.stopped {
@@ -384,13 +386,50 @@ drain:
 		}
 	}
 
-	// 等待执行中的任务结束（含被 worker 取走后判定为取消的任务）。
-	p.taskWG.Wait()
-	p.signalWorkersAndWait()
+	p.finishStop(p.fromWorker())
+}
+
+func (p *ThreadPool) fromWorker() bool {
+	_, ok := p.workerGIDs.Load(currentGID())
+	return ok
+}
+
+func (p *ThreadPool) finishStop(async bool) {
+	wait := func() {
+		p.taskWG.Wait()
+		p.signalWorkersAndWait()
+	}
+	if async {
+		go wait()
+		return
+	}
+	wait()
+}
+
+func currentGID() uint64 {
+	var buf [64]byte
+	n := runtime.Stack(buf[:], false)
+	// "goroutine 123 [running]:..."
+	const prefix = len("goroutine ")
+	if n <= prefix {
+		return 0
+	}
+	var id uint64
+	for i := prefix; i < n; i++ {
+		c := buf[i]
+		if c < '0' || c > '9' {
+			break
+		}
+		id = id*10 + uint64(c-'0')
+	}
+	return id
 }
 
 func (p *ThreadPool) workerLoop() {
 	defer p.workerWait.Done()
+	gid := currentGID()
+	p.workerGIDs.Store(gid, struct{}{})
+	defer p.workerGIDs.Delete(gid)
 
 	idleTick := time.NewTicker(workerIdleTick)
 	defer idleTick.Stop()

@@ -82,6 +82,9 @@ type Response = dhttp.Response
 // SendOptions 单次请求可选参数。
 type SendOptions = dhttp.SendOptions
 
+// HTTPRequestProgress HTTP 请求过程进度（SendOptions.OnProgress）。
+type HTTPRequestProgress = dhttp.RequestProgress
+
 // TLSProfile TLS/浏览器指纹配置。
 type TLSProfile = dhttp.TLSProfile
 
@@ -137,6 +140,15 @@ type DownloadResult = dload.Result
 
 // Engine 有状态嵌入式 JS 引擎。
 type Engine = djs.Engine
+
+// V8Backend 可选 V8 后端（通常由空白导入 jsv8 注册，无需手写）。
+type V8Backend = djs.V8Backend
+
+// V8Factory 创建 V8 后端的工厂函数。
+type V8Factory = djs.V8Factory
+
+// RegisterV8 注册 V8 工厂；一般用 import _ "…/jsv8" 即可。
+func RegisterV8(f V8Factory) { djs.RegisterV8(f) }
 
 // Document 可复用的 JSON 解析文档。
 type Document = djson.Document
