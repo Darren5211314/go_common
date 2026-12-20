@@ -38,6 +38,11 @@ func (IPNS) Public(iface int) (string, error) {
 	return publicIP(iface)
 }
 
+// PublicFirst 按序尝试多个源取公网 IP；参数为空用默认顺序 14→7→2→1→4。
+func (IPNS) PublicFirst(ifaces ...int) (string, error) {
+	return publicIPFirst(ifaces...)
+}
+
 // LoadDB 加载 ip2region xdb 文件，供 Get 使用。
 func (IPNS) LoadDB(path string) error {
 	return loadXDB(path)

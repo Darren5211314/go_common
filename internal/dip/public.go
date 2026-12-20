@@ -38,7 +38,11 @@ var publicSources = map[int]publicSource{
 	11: {name: "qq-ip2city", addr: "https://r.inews.qq.com/api/ip2city", field: "ip", desc: "常返回 IPv6"},
 	12: {name: "icanhazip", addr: "https://icanhazip.com", desc: "纯文本，可能 IPv6"},
 	13: {name: "api64-ipify", addr: "https://api64.ipify.org", desc: "纯文本，可能 IPv6"},
+	14: {name: "126-mailsrv", addr: "https://126.com/fgw/mailsrv-ipdetail/detail", field: "result.ip", desc: "JSON result.ip，126 出口详情"},
 }
+
+// 默认按序尝试的公网 IP 源（优先国内/稳定源）。
+var defaultPublicIfaces = []int{14, 7, 2, 1, 4}
 
 func isPublicIP(text string) bool {
 	ip := parseIP(strings.TrimSpace(text))
@@ -146,4 +150,24 @@ func publicIP(iface int) (string, error) {
 		return "", err
 	}
 	return ipFromSource(src, body)
+}
+
+// publicIPFirst 按序尝试多个源，全部失败返回最后一个 error。
+// ifaces 为空时用 defaultPublicIfaces。
+func publicIPFirst(ifaces ...int) (string, error) {
+	if len(ifaces) == 0 {
+		ifaces = append([]int(nil), defaultPublicIfaces...)
+	}
+	var lastErr error
+	for _, iface := range ifaces {
+		ip, err := publicIP(iface)
+		if err == nil {
+			return ip, nil
+		}
+		lastErr = err
+	}
+	if lastErr == nil {
+		lastErr = fmt.Errorf("无可用外网IP接口")
+	}
+	return "", lastErr
 }

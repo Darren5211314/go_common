@@ -36,6 +36,8 @@
 // 字符串按 UTF-8 字符（rune）处理，不按字节切片，避免中文被截断。
 // Find、Mid 的位置从 1 起算；找不到或非法参数返回 0 / 空串。
 // Random 在小写/大写/数字开关全为 false 时默认使用「小写字母 + 数字」。
+// GetSmsCode(短信, 位数) / GetSmsCodeDetail：按完整位数提取数字验证码（4～8），
+// 会做 HTML 实体/全角数字/JSON 字符串预处理，并过滤日期时间等干扰；冲突返回空串。
 //
 // # 时间约定
 //
@@ -139,8 +141,10 @@
 //
 // Random 生成公网风格 IPv4；Local 取首个非回环非 link-local 的 IPv4。
 // Public(接口) (string, error)：按编号单源取公网 IP（约 3s）；未知编号/网络/解析失败均返回 error。
+// PublicFirst(接口...)：按序尝试，空参数默认 14→7→2→1→4。
 // 1=3322 2=gdt 3=qq-checktime 4=pconline 5=ipinfo 6=icanhazip-v4 7=126-locate
-// 8=httpbin 9=ip-api-demo 10=ipip 11=qq-ip2city 12=icanhazip 13=api64-ipify。
+// 8=httpbin 9=ip-api-demo 10=ipip 11=qq-ip2city 12=icanhazip 13=api64-ipify
+// 14=126-mailsrv（https://126.com/fgw/mailsrv-ipdetail/detail）。
 // 地区查询：LoadDefaultDB()（data/ip2region_v4.xdb）或 LoadDB(路径)，再 Get(ip)；xdb 不嵌入仓库。
 // HTTP 直连复用 KeepAlive Transport；代理请求禁用 KeepAlive。
 //

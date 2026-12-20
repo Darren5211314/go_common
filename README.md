@@ -57,6 +57,7 @@ func main() {
 - `Find`、`Mid` 的位置从 **1** 起算；找不到返回 `0` / 空串。
 - `Random(位数, 小写字母, 大写字母, 数字)`：三者都为 `false` 时默认小写字母 + 数字。
 - `RandomFrom(字符集, n)`：按自定义字符集生成；字符集空或 `n<=0` 返回空串。
+- `GetSmsCode(短信, 位数)` / `GetSmsCodeDetail`：按完整位数（4～8）提取数字验证码；支持 HTML 实体/全角数字/JSON 预处理，过滤日期时间等干扰；多候选分数接近时返回空串。类型：`SmsCodeResult` / `SmsCodeCandidate`。
 - `Text` 找不到内容或空输入时返回空字符串，不返回 `error`。加解密、HMAC、RSA 返回 `(结果, error)`；Hash/CRC 只返回值。
 - `Now(取十位)`：`true`=秒（约 10 位），`false`=毫秒（约 13 位）。
 - 时间输出格式只用通配符：`yyyy-mm-dd hh:mm:ss`。

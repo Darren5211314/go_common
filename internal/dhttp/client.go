@@ -723,7 +723,8 @@ func parseRedirect(resp *http.Response) string {
 }
 
 func isRetryableStatus(code int) bool {
-	return code == 502 || code == 503 || code == 504
+	// 500 常见于坏代理/上游瞬断（如 "Internal Server Error"），与 502/503/504 一样可换 IP 重试。
+	return code == 500 || code == 502 || code == 503 || code == 504
 }
 
 func isRetryable(err error, resp *Response, ctx context.Context) bool {
@@ -746,6 +747,7 @@ func isRetryable(err error, resp *Response, ctx context.Context) bool {
 		"connection refused", "connection reset", "i/o timeout",
 		"proxy", "eof", "broken pipe", "tls", "handshake",
 		"temporary", "unavailable", "可重试",
+		"internal server error", "bad gateway", "service unavailable", "gateway timeout",
 	}
 	for _, k := range keyword {
 		if strings.Contains(msg, k) {

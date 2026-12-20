@@ -109,3 +109,14 @@ func (TextNS) Random(bits int, lowerLetters, upperLetters, digit bool) string {
 func (TextNS) RandomFrom(charset string, n int) string {
 	return randomFromCharset(charset, n)
 }
+
+// GetSmsCode 从短信全文提取指定完整位数的数字验证码；找不到或候选冲突返回空串。
+// digits 为完整位数（4～8），不是尾号。
+func (TextNS) GetSmsCode(sms string, digits int) string {
+	return getSmsCode(sms, digits)
+}
+
+// GetSmsCodeDetail 同 GetSmsCode，并返回候选列表与置信度等结构化详情。
+func (TextNS) GetSmsCodeDetail(sms string, digits int) SmsCodeResult {
+	return getSmsCodeDetail(sms, digits)
+}

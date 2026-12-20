@@ -26,6 +26,12 @@ import (
 // 命名空间类型：根包未导出，避免补全出现 AES / AESNS 成对；调用方只用变量入口。
 
 type textNS = text.TextNS
+
+// SmsCodeCandidate 短信验证码候选及评分详情。
+type SmsCodeCandidate = text.SmsCodeCandidate
+
+// SmsCodeResult 短信验证码提取结构化结果。
+type SmsCodeResult = text.SmsCodeResult
 type timeNS = dtime.TimeNS
 type fileNS = dfile.FileNS
 

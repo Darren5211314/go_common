@@ -26,6 +26,20 @@ func TestIsRetryableSkipsParentContextDone(t *testing.T) {
 	}
 }
 
+func TestIsRetryableInternalServerError(t *testing.T) {
+	if !isRetryableStatus(500) {
+		t.Fatal("HTTP 500 should be retryable")
+	}
+	err := errors.New(`Post "https://sdk.reg.163.com/x": Internal Server Error`)
+	if !isRetryable(err, nil, context.Background()) {
+		t.Fatal("Internal Server Error text should be retryable")
+	}
+	resp500 := &Response{statusCode: 500}
+	if !isRetryable(errors.New("HTTP状态码可重试: 500 Internal Server Error"), resp500, context.Background()) {
+		t.Fatal("status 500 response should be retryable")
+	}
+}
+
 func TestRetryDelayBackoff(t *testing.T) {
 	if got := retryDelay(1, -1); got != 0 {
 		t.Fatalf("negative backoff=%v", got)
