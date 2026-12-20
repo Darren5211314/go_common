@@ -9,7 +9,9 @@ vendor/
 .idea/
 .vscode/
 .trae/
-.cursor/
+.cursor/*
+!.cursor/rules/
+!.cursor/rules/**
 *.xdb
 data/
 examples/
